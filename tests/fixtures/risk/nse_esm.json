@@ -1,0 +1,72 @@
+[
+ {
+  "companyName": "21st Century Management Services Limited",
+  "esmSurvIndicator": "Stage I",
+  "esmTime": "10-Dec-2026",
+  "isin": "INE253B01015",
+  "survCode": "ESM - I (34)",
+  "survDesc": "Enhanced Surveillance Measure (ESM) - Stage I",
+  "symbol": "21STCENMGM",
+  "srno": 1
+ },
+ {
+  "companyName": "Agastya Energy And Infrastructure Limited",
+  "esmSurvIndicator": "Stage II",
+  "esmTime": "10-Dec-2026",
+  "isin": "INE753W01010",
+  "survCode": "ESM - II (35)",
+  "survDesc": "Enhanced Surveillance Measure (ESM) - Stage II",
+  "symbol": "AGASTYAEN",
+  "srno": 11
+ },
+ {
+  "companyName": "Balkrishna Paper Mills Limited",
+  "esmSurvIndicator": "Stage I",
+  "esmTime": "10-Dec-2026",
+  "isin": "INE875R01011",
+  "survCode": "ESM I & GSM 0 (36)",
+  "survDesc": "ESM Stage I and GSM Stage 0",
+  "symbol": "BALKRISHNA",
+  "srno": 37
+ },
+ {
+  "companyName": "Quintegra Solutions Limited",
+  "esmSurvIndicator": "Stage II",
+  "esmTime": "10-Dec-2026",
+  "isin": "INE033B01011",
+  "survCode": "ESM II & GSM 0 (37)",
+  "survDesc": "ESM Stage II and GSM Stage 0",
+  "symbol": "QUINTEGRA",
+  "srno": 158
+ },
+ {
+  "companyName": "21st Century Management Services Limited",
+  "esmSurvIndicator": "Stage I",
+  "esmTime": "10-Dec-2026",
+  "isin": "INE253B01015",
+  "survCode": "ESM - I (34)",
+  "survDesc": "Enhanced Surveillance Measure (ESM) - Stage I",
+  "symbol": "21STCENMGM",
+  "srno": 1
+ },
+ {
+  "companyName": "Aaradhya Disposal Industries Limited",
+  "esmSurvIndicator": "Stage I",
+  "esmTime": "10-Dec-2026",
+  "isin": "INE124401014",
+  "survCode": "ESM - I (34)",
+  "survDesc": "Enhanced Surveillance Measure (ESM) - Stage I",
+  "symbol": "AARADHYA",
+  "srno": 2
+ },
+ {
+  "companyName": "Abm International Limited",
+  "esmSurvIndicator": "Stage I",
+  "esmTime": "10-Dec-2026",
+  "isin": "INE251C01025",
+  "survCode": "ESM - I (34)",
+  "survDesc": "Enhanced Surveillance Measure (ESM) - Stage I",
+  "symbol": "ABMINTLLTD",
+  "srno": 3
+ }
+]

@@ -1,0 +1,21 @@
+# Hand-checked labels: Gabriel India Ltd annual report FY2025-26, standalone auditor's report (pages 203-207).
+case: gabriel_fy26_audit
+module: audit
+document:
+  pages_file: tests/fixtures/documents/gabriel_fy26_auditor_pages.json
+  company: Gabriel India Limited
+  doc_type: annual_report
+  sections:
+    - {section_type: auditor_report_standalone, page_from: 203, page_to: 207, confidence: 0.9}
+    - {section_type: kam_standalone, page_from: 203, page_to: 204, confidence: 0.9}
+expected:
+  - key: opinion
+    value: {opinion_type: unmodified, basis: standalone}
+    page: 203
+    quote: "In our opinion and to the best of our information and according to the explanations given to us"
+  - key: key_audit_matter
+    value: {basis: standalone, summary: variable consideration}
+    page: 204
+  - key: auditor
+    value: {firm_name: Price Waterhouse Chartered Accountants LLP, firm_registration_no: 012754N/N500016}
+    page: 207

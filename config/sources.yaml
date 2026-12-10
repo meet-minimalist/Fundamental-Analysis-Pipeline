@@ -43,9 +43,15 @@ sources:
     base_url: https://www.infomerics.com
   cra_brickwork:
     base_url: https://www.brickworkratings.com
-  google_news:
+  google_news:                 # robots.txt disallows /rss: not used
     base_url: https://news.google.com/rss
     min_interval_seconds: 5.0
+    enabled: false
+  bing_news:                   # Bing News RSS (personal, non-commercial use)
+    base_url: https://www.bing.com
+    min_interval_seconds: 5.0
+  news_rss:                    # business-news RSS feeds (various hosts)
+    min_interval_seconds: 3.0
   tradestat:
     base_url: https://tradestat.commerce.gov.in
   searxng:

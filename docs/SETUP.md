@@ -24,3 +24,15 @@
 
 `docker compose up -d postgres searxng`, set `STOCKINTEL_DATABASE__URL` in `.env`, then
 `docker compose --profile app up -d`. See comments in `docker-compose.yml`.
+
+## Website
+
+```powershell
+cd web; npm install; npm run build; cd ..
+.venv\Scripts\stockintel web serve
+```
+Open http://127.0.0.1:8000. Demo data for UI work: see `src/stockintel/api/README.md`.
+
+## Known local issue
+
+On this PC the DNS resolver times out for www.sebi.gov.in, so SEBI orders are not collected yet.

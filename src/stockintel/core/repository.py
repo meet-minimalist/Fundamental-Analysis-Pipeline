@@ -159,6 +159,51 @@ def save_prices(session: Session, bars: Sequence[c.PriceBar]) -> int:
     return upsert(session, m.PriceDaily, rows, ["company_id", "exchange", "trade_date"])
 
 
+def set_accounting_template(session: Session, isin: str, template: str) -> None:
+    session.query(m.Company).filter(m.Company.isin == isin).update({"accounting_template": template})
+
+
+def save_company_roles(session: Session, records: Sequence[c.CompanyRoleRecord]) -> int:
+    """Upsert people (by DIN, else normalized name) and their roles in companies."""
+    from stockintel.core.text import normalize_person_name
+
+    ids = company_ids(session, [r.isin for r in records])
+    n = 0
+    for r in records:
+        cid = ids.get(r.isin)
+        if cid is None:
+            continue
+        norm = normalize_person_name(r.person.name)
+        person = None
+        if r.person.din:
+            person = session.scalar(select(m.Person).where(m.Person.din == r.person.din))
+        if person is None:
+            person = session.scalar(
+                select(m.Person).where(m.Person.normalized_name == norm, m.Person.din.is_(None))
+            )
+        if person is None:
+            person = m.Person(name=r.person.name, normalized_name=norm, din=r.person.din, profile=r.person.profile)
+            session.add(person)
+            session.flush()
+        else:
+            if r.person.din and not person.din:
+                person.din = r.person.din
+            if r.person.profile:
+                person.profile = {**(person.profile or {}), **r.person.profile}
+        upsert(
+            session,
+            m.CompanyRole,
+            [{
+                "company_id": cid, "person_id": person.id, "role": r.role, "category": r.category,
+                "start_date": r.start_date, "end_date": r.end_date, "end_reason": r.end_reason,
+                "meta": {"source_url": r.source_url} if r.source_url else {},
+            }],
+            ["company_id", "person_id", "role"],
+        )
+        n += 1
+    return n
+
+
 def save_announcements(session: Session, records: Sequence[c.AnnouncementRecord]) -> int:
     ids = company_ids(session, [r.isin for r in records if r.isin])
     rows = []
@@ -176,7 +221,17 @@ def save_announcements(session: Session, records: Sequence[c.AnnouncementRecord]
 
 
 def save_financial_facts(session: Session, records: Sequence[c.FinancialFactRecord]) -> int:
-    rows = _with_company(session, records, drop=("isin", "source_url"))
+    ids = company_ids(session, [r.isin for r in records])
+    rows = []
+    for r in records:
+        cid = ids.get(r.isin)
+        if cid is None:
+            continue
+        data = r.model_dump(exclude={"isin", "source_url"})
+        if r.source_url:
+            data["meta"] = {**data.get("meta", {}), "source_url": r.source_url}
+        data["company_id"] = cid
+        rows.append(data)
     return upsert(
         session,
         m.FinancialFact,
@@ -239,9 +294,15 @@ def save_regulatory_actions(session: Session, records: Sequence[c.RegulatoryActi
     for r in records:
         data = r.model_dump(exclude={"isin"})
         data["company_id"] = ids.get(r.isin or "")
+        if data.get("match_status") is None:
+            data["match_status"] = c.MatchStatus.CONFIRMED if data["company_id"] else c.MatchStatus.NEEDS_REVIEW
         rows.append(data)
     return upsert(
-        session, m.RegulatoryAction, rows, ["source_ref"], update=["title", "order_date", "amount", "url", "entities"]
+        session,
+        m.RegulatoryAction,
+        rows,
+        ["source_ref"],
+        update=["title", "order_date", "amount", "url", "entities", "company_id", "match_confidence", "match_status"],
     )
 
 

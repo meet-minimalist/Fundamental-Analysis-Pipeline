@@ -262,12 +262,14 @@ class FinancialFactRecord(_Rec):
     source_concept: str | None = None
     source_url: str | None = None
     is_audited: bool | None = None
+    meta: dict[str, Any] = Field(default_factory=dict)
 
 
 class ShareholdingRecord(_Rec):
     isin: str
     period_end: date
-    category: str  # promoter | fii | dii | mutual_funds | insurance | public | government | other
+    # promoter | public | fii | dii | mutual_funds | insurance | government | non_institutions | other | total
+    category: str
     pct: float | None = None
     shares: int | None = None
     holders: int | None = None
@@ -345,13 +347,15 @@ class SurveillanceRecord(_Rec):
 
 class RegulatoryActionRecord(_Rec):
     regulator: str  # SEBI | NSE | BSE | RBI | MCA | IBBI
-    action_type: str  # order | penalty | debarment | settlement | fine | insolvency | other
+    action_type: str  # order | penalty | debarment | settlement | fine | insolvency | recovery | other
     title: str
     order_date: date | None = None
     amount: Decimal | None = None
     url: str | None = None
     entities: list[str] = Field(default_factory=list)  # names in the order
-    isin: str | None = None  # only when the source states it
+    isin: str | None = None  # the source states it, or the entity matcher found it
+    match_confidence: float | None = None
+    match_status: str | None = None  # MatchStatus value
     source_ref: str
 
 
@@ -413,6 +417,8 @@ class SectionRecord(_Rec):
     page_from: int
     page_to: int
     confidence: float | None = None
+    basis: str | None = None  # standalone | consolidated, for statement/auditor sections
+    meta: dict[str, Any] = Field(default_factory=dict)
 
 
 # --------------------------------------------------------------------------- LLM output

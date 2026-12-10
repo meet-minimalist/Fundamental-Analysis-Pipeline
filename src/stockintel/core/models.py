@@ -125,6 +125,7 @@ class Person(Timestamps, Base):
 
 class CompanyRole(Timestamps, Base):
     __tablename__ = "company_role"
+    __table_args__ = (UniqueConstraint("company_id", "person_id", "role"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     company_id: Mapped[int] = mapped_column(_fk("company"), index=True)
@@ -181,6 +182,14 @@ class DocumentSection(Base):
 
 class Chunk(Base):
     __tablename__ = "chunk"
+    __table_args__ = (
+        Index(
+            "ix_chunk_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     document_id: Mapped[int] = mapped_column(_fk("document"), index=True)
@@ -214,6 +223,8 @@ class Announcement(Timestamps, Base):
     announced_at: Mapped[datetime]
     attachment_url: Mapped[str | None] = mapped_column(Text)
     classified_type: Mapped[str | None] = mapped_column(String(32))  # a DocType value
+    classified_confidence: Mapped[float | None] = mapped_column(Float)
+    classified_tags: Mapped[list[Any]] = mapped_column(server_default=text("'[]'::jsonb"))
     document_id: Mapped[int | None] = mapped_column(_fk("document", "SET NULL"))
     processed: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     raw: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
