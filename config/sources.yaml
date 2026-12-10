@@ -1,0 +1,54 @@
+# One entry per external source. The HTTP client reads these values.
+#   min_interval_seconds: minimum gap between two requests to the same host
+#   respect_robots: obey robots.txt (keep true)
+#   enabled: false switches the source off
+# Rules for every adapter: no captcha bypass, no login-protected pages,
+# no proxy rotation or fingerprint spoofing, no personal data in requests.
+
+defaults:
+  min_interval_seconds: 2.0
+  respect_robots: true
+  enabled: true
+
+sources:
+  nse:
+    base_url: https://www.nseindia.com
+    archives_url: https://nsearchives.nseindia.com
+  niftyindices:
+    base_url: https://www.niftyindices.com
+  bse:
+    base_url: https://www.bseindia.com
+    api_url: https://api.bseindia.com
+  sebi:
+    base_url: https://www.sebi.gov.in
+    min_interval_seconds: 3.0
+  amfi:
+    base_url: https://www.amfiindia.com
+  ibbi:
+    base_url: https://ibbi.gov.in
+  mca:
+    base_url: https://www.mca.gov.in
+    min_interval_seconds: 5.0
+  cra_crisil:
+    base_url: https://www.crisilratings.com
+  cra_icra:
+    base_url: https://www.icra.in
+  cra_care:
+    base_url: https://www.careratings.com
+  cra_indiaratings:
+    base_url: https://www.indiaratings.co.in
+  cra_acuite:
+    base_url: https://www.acuite.in
+  cra_infomerics:
+    base_url: https://www.infomerics.com
+  cra_brickwork:
+    base_url: https://www.brickworkratings.com
+  google_news:
+    base_url: https://news.google.com/rss
+    min_interval_seconds: 5.0
+  tradestat:
+    base_url: https://tradestat.commerce.gov.in
+  searxng:
+    base_url: http://localhost:8888
+    min_interval_seconds: 1.0
+    respect_robots: false      # our own local service

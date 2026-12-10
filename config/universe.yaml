@@ -1,0 +1,208 @@
+# Pilot universe: 50 random small caps from the Nifty Smallcap 250,
+# spread across industries (seed 20261210). Source: https://www.niftyindices.com/IndexConstituent/ind_niftysmallcap250list.csv (2026-12-10).
+# Edit freely. Re-generate: .venv/Scripts/python scripts/sample_pilot_universe.py
+source: https://www.niftyindices.com/IndexConstituent/ind_niftysmallcap250list.csv
+fetched_on: '2026-12-10'
+seed: 20261210
+companies:
+- symbol: CRAFTSMAN
+  isin: INE00LO01017
+  name: Craftsman Automation Ltd.
+  industry: Automobile and Auto Components
+- symbol: GABRIEL
+  isin: INE524A01029
+  name: Gabriel India Ltd.
+  industry: Automobile and Auto Components
+- symbol: OLECTRA
+  isin: INE260D01016
+  name: Olectra Greentech Ltd.
+  industry: Automobile and Auto Components
+- symbol: SANSERA
+  isin: INE953O01021
+  name: Sansera Engineering Ltd.
+  industry: Automobile and Auto Components
+- symbol: ELECON
+  isin: INE205B01031
+  name: Elecon Engineering Co. Ltd.
+  industry: Capital Goods
+- symbol: EMMVEE
+  isin: INE1C6T01020
+  name: Emmvee Photovoltaic Power Ltd.
+  industry: Capital Goods
+- symbol: FINCABLES
+  isin: INE235A01022
+  name: Finolex Cables Ltd.
+  industry: Capital Goods
+- symbol: INOXWIND
+  isin: INE066P01011
+  name: Inox Wind Ltd.
+  industry: Capital Goods
+- symbol: JINDALSAW
+  isin: INE324A01032
+  name: Jindal Saw Ltd.
+  industry: Capital Goods
+- symbol: KIRLOSBROS
+  isin: INE732A01036
+  name: Kirloskar Brothers Ltd.
+  industry: Capital Goods
+- symbol: MTARTECH
+  isin: INE864I01014
+  name: MTAR Technologies Ltd.
+  industry: Capital Goods
+- symbol: TDPOWERSYS
+  isin: INE419M01035
+  name: TD Power Systems Ltd.
+  industry: Capital Goods
+- symbol: CLEAN
+  isin: INE227W01023
+  name: Clean Science and Technology Ltd.
+  industry: Chemicals
+- symbol: HSCL
+  isin: INE019C01026
+  name: Himadri Speciality Chemical Ltd.
+  industry: Chemicals
+- symbol: SUMICHEM
+  isin: INE258G01013
+  name: Sumitomo Chemical India Ltd.
+  industry: Chemicals
+- symbol: AFCONS
+  isin: INE101I01011
+  name: Afcons Infrastructure Ltd.
+  industry: Construction
+- symbol: RITES
+  isin: INE320J01015
+  name: RITES Ltd.
+  industry: Construction
+- symbol: RAMCOCEM
+  isin: INE331A01037
+  name: The Ramco Cements Ltd.
+  industry: Construction Materials
+- symbol: PGEL
+  isin: INE457L01029
+  name: PG Electroplast Ltd.
+  industry: Consumer Durables
+- symbol: CARTRADE
+  isin: INE290S01011
+  name: Cartrade Tech Ltd.
+  industry: Consumer Services
+- symbol: EIHOTEL
+  isin: INE230A01023
+  name: EIH Ltd.
+  industry: Consumer Services
+- symbol: AVANTIFEED
+  isin: INE871C01038
+  name: Avanti Feeds Ltd.
+  industry: Fast Moving Consumer Goods
+- symbol: CUPID
+  isin: INE509F01029
+  name: Cupid Ltd.
+  industry: Fast Moving Consumer Goods
+- symbol: EIDPARRY
+  isin: INE126A01031
+  name: E.I.D. Parry (India) Ltd.
+  industry: Fast Moving Consumer Goods
+- symbol: AADHARHFC
+  isin: INE883F01010
+  name: Aadhar Housing Finance Ltd.
+  industry: Financial Services
+- symbol: CANFINHOME
+  isin: INE477A01020
+  name: Can Fin Homes Ltd.
+  industry: Financial Services
+- symbol: IEX
+  isin: INE022Q01020
+  name: Indian Energy Exchange Ltd.
+  industry: Financial Services
+- symbol: JMFINANCIL
+  isin: INE780C01023
+  name: JM Financial Ltd.
+  industry: Financial Services
+- symbol: MANAPPURAM
+  isin: INE522D01027
+  name: Manappuram Finance Ltd.
+  industry: Financial Services
+- symbol: PINELABS
+  isin: INE15B701018
+  name: Pine Labs Ltd.
+  industry: Financial Services
+- symbol: SAMMAANCAP
+  isin: INE148I01020
+  name: Sammaan Capital Ltd.
+  industry: Financial Services
+- symbol: UTIAMC
+  isin: INE094J01016
+  name: UTI Asset Management Company Ltd.
+  industry: Financial Services
+- symbol: CAPLIPOINT
+  isin: INE475E01026
+  name: Caplin Point Laboratories Ltd.
+  industry: Healthcare
+- symbol: NEULANDLAB
+  isin: INE794A01010
+  name: Neuland Laboratories Ltd.
+  industry: Healthcare
+- symbol: POLYMED
+  isin: INE205C01021
+  name: Poly Medicure Ltd.
+  industry: Healthcare
+- symbol: PPLPHARMA
+  isin: INE0DK501011
+  name: Piramal Pharma Ltd.
+  industry: Healthcare
+- symbol: IKS
+  isin: INE115Q01022
+  name: Inventurus Knowledge Solutions Ltd.
+  industry: Information Technology
+- symbol: INTELLECT
+  isin: INE306R01017
+  name: Intellect Design Arena Ltd.
+  industry: Information Technology
+- symbol: SAGILITY
+  isin: INE0W2G01015
+  name: Sagility Ltd.
+  industry: Information Technology
+- symbol: PVRINOX
+  isin: INE191H01014
+  name: PVR INOX Ltd.
+  industry: Media Entertainment & Publication
+- symbol: GRAVITA
+  isin: INE024L01027
+  name: Gravita India Ltd.
+  industry: Metals & Mining
+- symbol: AEGISVOPAK
+  isin: INE0INX01018
+  name: Aegis Vopak Terminals Ltd.
+  industry: Oil Gas & Consumable Fuels
+- symbol: MRPL
+  isin: INE103A01014
+  name: Mangalore Refinery & Petrochemicals Ltd.
+  industry: Oil Gas & Consumable Fuels
+- symbol: NAVA
+  isin: INE725A01030
+  name: Nava Ltd.
+  industry: Power
+- symbol: SJVN
+  isin: INE002L01015
+  name: SJVN Ltd.
+  industry: Power
+- symbol: BAGMANE
+  isin: INE2OVN25015
+  name: Bagmane Prime Office REIT
+  industry: Realty
+- symbol: DELHIVERY
+  isin: INE148O01028
+  name: Delhivery Ltd.
+  industry: Services
+- symbol: GESHIP
+  isin: INE017A01032
+  name: Great Eastern Shipping Co. Ltd.
+  industry: Services
+- symbol: ITI
+  isin: INE248A01017
+  name: ITI Ltd.
+  industry: Telecommunication
+- symbol: VTL
+  isin: INE825A01020
+  name: Vardhman Textiles Ltd.
+  industry: Textiles
+watchlist: []

@@ -1,0 +1,36 @@
+# Main settings. Override any value with environment variables:
+#   STOCKINTEL_<SECTION>__<KEY>, for example STOCKINTEL_APP__DATA_ROOT=E:/stockdata
+#   STOCKINTEL_DATABASE__URL=postgresql+psycopg://user:pass@host:5432/db
+# Or put overrides in config/settings.local.yaml (not committed).
+
+app:
+  name: StockIntel
+  timezone: Asia/Kolkata
+  data_root: ./data            # relative paths resolve against the repository root
+  log_level: INFO
+
+database:
+  url: embedded               # embedded = local PostgreSQL from pgserver (pilot). Or a real URL:
+  # url: postgresql+psycopg://stockintel:stockintel@localhost:5432/stockintel
+  pool_size: 5
+
+universe:
+  mode: pilot                  # pilot | india_all
+  pilot_file: universe.yaml    # inside config/
+  deep_tier_size: 500          # Tier C size when mode = india_all
+  history_years: 5             # backfill depth
+  peer_tier_a: true            # load Tier A data for industry peers of pilot companies
+
+storage:
+  keep_raw_pdf: deep_tier      # all | deep_tier | none
+  disk_guard_min_free_gb: 5    # stop downloads below this free space
+
+http:
+  user_agent: "Mozilla/5.0 (compatible; StockIntel/0.1; +personal-research)"
+  timeout_seconds: 30
+  max_retries: 4
+  cache_ttl_hours: 6
+
+web:
+  host: 127.0.0.1
+  port: 8000

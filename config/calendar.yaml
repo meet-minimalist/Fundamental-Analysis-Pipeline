@@ -1,0 +1,29 @@
+# Statutory filing deadlines (SEBI LODR). Confirm every rule against the latest
+# consolidated SEBI LODR Regulations before production use.
+fiscal_year_end_month: 3
+
+rules:
+  quarterly_results:        # Reg 33: Q1-Q3
+    days_after_period_end: 45
+    quarters: [1, 2, 3]
+  annual_results:           # Reg 33: Q4 / full year, audited
+    days_after_period_end: 60
+    quarters: [4]
+  board_meeting_notice:     # Reg 29: prior intimation for results
+    working_days_before_meeting: 2
+  shareholding_pattern:     # Reg 31 (now part of Integrated Filing - Governance; confirm deadline)
+    days_after_period_end: 21
+  governance_report:        # Reg 27(2) (Integrated Filing - Governance; confirm deadline)
+    days_after_period_end: 30
+  concall_audio:            # Reg 46
+    hours_after_call: 24
+  concall_transcript:       # Reg 46
+    working_days_after_call: 5
+  annual_report:            # Reg 34 + Companies Act: AGM within 6 months of FY end
+    agm_months_after_fy_end: 6
+    dispatch_days_before_agm: 21
+  credit_rating_change:     # Reg 30
+    hours_after_event: 24
+
+# Exchange trading holidays (add each year); used for working-day arithmetic.
+holidays: []

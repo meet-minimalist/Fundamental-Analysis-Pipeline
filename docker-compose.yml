@@ -1,0 +1,67 @@
+# Production-style stack (Linux / WSL2 / cloud VM / Raspberry Pi 5 - all images are multi-arch).
+# The pilot on Windows does not need this file: it uses the embedded PostgreSQL (database.url: embedded).
+#
+#   docker compose up -d postgres searxng          # services only
+#   docker compose --profile app up -d             # + pipeline workers and website
+#
+# Ollama (local LLM) is NOT in this file on the laptop: it runs natively on Windows for direct GPU access.
+# On a GPU server, add an "ollama" service (image ollama/ollama) and set llm.yaml backends.ollama.base_url.
+
+x-app: &app
+  build: .
+  env_file: .env
+  environment:
+    STOCKINTEL_DATABASE__URL: postgresql+psycopg://stockintel:${POSTGRES_PASSWORD:-stockintel}@postgres:5432/stockintel
+    STOCKINTEL_APP__DATA_ROOT: /data
+  volumes:
+    - ${STOCKINTEL_DATA_DIR:-./data}:/data
+    - ./config:/app/config:ro
+  depends_on:
+    postgres:
+      condition: service_healthy
+  restart: unless-stopped
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  profiles: ["app"]
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: stockintel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-stockintel}
+      POSTGRES_DB: stockintel
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stockintel"]
+      interval: 10s
+      retries: 10
+    restart: unless-stopped
+
+  searxng:
+    image: searxng/searxng:latest
+    volumes:
+      - ./deploy/searxng:/etc/searxng
+    ports:
+      - "127.0.0.1:8888:8080"
+    restart: unless-stopped
+
+  api:
+    <<: *app
+    command: ["stockintel", "web", "serve", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  worker-io:
+    <<: *app
+    command: ["stockintel", "jobs", "worker", "--queues", "io,default", "--concurrency", "4"]
+
+  worker-llm:
+    <<: *app
+    command: ["stockintel", "jobs", "worker", "--queues", "llm", "--concurrency", "1"]
+
+volumes:
+  pgdata:

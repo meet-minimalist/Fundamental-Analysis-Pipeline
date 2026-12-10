@@ -1,0 +1,61 @@
+# Pillar weights and components. Scores are 0-100.
+# Component values become percentiles inside the same industry (NSE basic industry;
+# falls back to industry, then sector, when fewer than min_peers companies).
+# direction: higher_better | lower_better
+
+min_peers: 5
+
+pillars:
+  business_quality:
+    weight: 0.20
+    components:
+      roce_3y_avg:            {direction: higher_better, weight: 0.35}
+      ebitda_margin_ttm:      {direction: higher_better, weight: 0.25}
+      margin_stability_5y:    {direction: higher_better, weight: 0.20}
+      customer_concentration: {direction: lower_better,  weight: 0.20}
+  growth:
+    weight: 0.20
+    components:
+      revenue_cagr_3y:        {direction: higher_better, weight: 0.35}
+      pat_cagr_3y:            {direction: higher_better, weight: 0.30}
+      revenue_yoy_ttm:        {direction: higher_better, weight: 0.20}
+      order_book_to_revenue:  {direction: higher_better, weight: 0.15}
+  financial_health:
+    weight: 0.15
+    components:
+      debt_to_equity:         {direction: lower_better,  weight: 0.30}
+      interest_coverage:      {direction: higher_better, weight: 0.25}
+      cfo_to_ebitda_3y:       {direction: higher_better, weight: 0.25}
+      piotroski_f:            {direction: higher_better, weight: 0.20}
+  management_governance:
+    weight: 0.20
+    components:
+      guidance_hit_rate:      {direction: higher_better, weight: 0.30}
+      transparency_score:     {direction: higher_better, weight: 0.25}
+      tone_consistency:       {direction: higher_better, weight: 0.15}
+      governance_score:       {direction: higher_better, weight: 0.30}
+  valuation:
+    weight: 0.15
+    components:
+      pe_vs_own_history:      {direction: lower_better,  weight: 0.30}
+      ev_ebitda_vs_peers:     {direction: lower_better,  weight: 0.30}
+      fcf_yield:              {direction: higher_better, weight: 0.20}
+      implied_growth_gap:     {direction: higher_better, weight: 0.20}
+  ownership:
+    weight: 0.05
+    components:
+      promoter_holding_change_4q: {direction: higher_better, weight: 0.40}
+      pledge_pct:                 {direction: lower_better,  weight: 0.40}
+      institutional_change_4q:    {direction: higher_better, weight: 0.20}
+  risk:
+    weight: 0.05
+    components:
+      warning_flag_count:     {direction: lower_better,  weight: 0.50}
+      beneish_m:              {direction: lower_better,  weight: 0.25}
+      altman_z:               {direction: higher_better, weight: 0.25}
+
+# "Worth investment" list
+shortlist:
+  min_total_score: 65
+  exclude_if_flag_severity: [exclude]
+  max_size: 25

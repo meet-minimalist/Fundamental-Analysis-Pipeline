@@ -1,0 +1,92 @@
+# Red-flag rules. severity: exclude | warning | info
+# "exclude" removes the company from the "worth investment" list.
+# Each rule is implemented in stockintel.scoring.redflags by its id; params tune it.
+
+rules:
+  # --- exclusion ---
+  auditor_resigned_with_concerns:
+    severity: exclude
+    title: Statutory auditor resigned and gave concerns as the reason
+  credit_rating_default:
+    severity: exclude
+    title: Credit rating in default grade (D)
+  sebi_fraud_order_promoter:
+    severity: exclude
+    title: SEBI order for fraud or market manipulation against the company or its promoters
+  going_concern_doubt:
+    severity: exclude
+    title: Auditor reports material uncertainty about going concern
+  under_insolvency:
+    severity: exclude
+    title: Company is under insolvency process (IBC)
+
+  # --- warnings ---
+  promoter_pledge_high:
+    severity: warning
+    title: Promoter pledge is high
+    params: {pledged_pct_of_promoter_min: 25}
+  promoter_pledge_rising:
+    severity: warning
+    title: Promoter pledge increased in each of the last 2 quarters
+    params: {quarters: 2}
+  cfo_far_below_pat:
+    severity: warning
+    title: Operating cash flow is far below profit for 3 years
+    params: {years: 3, max_ratio: 0.5}
+  receivables_outgrow_sales:
+    severity: warning
+    title: Receivables grow faster than sales
+    params: {years: 2, gap_pct: 15}
+  surveillance_entry:
+    severity: warning
+    title: Stock is on an exchange surveillance list (ASM / GSM / ESM)
+  late_filings:
+    severity: warning
+    title: Repeated late filings
+    params: {count_in_8_quarters: 2}
+  independent_director_resignation:
+    severity: warning
+    title: Independent director resigned before end of term
+  cfo_or_cs_churn:
+    severity: warning
+    title: CFO or company secretary changed often
+    params: {changes_in_3_years: 2}
+  rating_downgrade:
+    severity: warning
+    title: Credit rating downgrade or negative outlook
+  issuer_not_cooperating:
+    severity: warning
+    title: Rating agency marked the issuer as "not cooperating"
+  auditor_qualification:
+    severity: warning
+    title: Qualified audit opinion or adverse CARO remark
+  high_related_party_transactions:
+    severity: warning
+    title: Related-party transactions are large compared with revenue
+    params: {pct_of_revenue_min: 10}
+  high_contingent_liabilities:
+    severity: warning
+    title: Contingent liabilities are large compared with net worth
+    params: {pct_of_net_worth_min: 25}
+  equity_dilution:
+    severity: warning
+    title: Frequent equity dilution (preferential issues, warrants, QIPs)
+    params: {issues_in_3_years: 2}
+  other_income_dependence:
+    severity: warning
+    title: Other income is a large part of profit before tax
+    params: {pct_of_pbt_min: 30}
+  beneish_manipulator:
+    severity: warning
+    title: Beneish M-score indicates possible earnings manipulation
+    params: {threshold: -1.78}
+  guidance_missed_repeatedly:
+    severity: warning
+    title: Management missed its own guidance repeatedly
+    params: {misses_in_last_6: 3}
+  exchange_penalty:
+    severity: warning
+    title: Exchange fine for listing-rule non-compliance
+  sebi_order_other:
+    severity: warning
+    title: Other SEBI order against the company, its directors or promoters

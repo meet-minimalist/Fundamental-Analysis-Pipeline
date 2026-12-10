@@ -1,0 +1,55 @@
+# Local LLM configuration. No Claude / no paid API by default.
+# Change a model or a server here; code does not change.
+
+default_backend: ollama
+
+backends:
+  ollama:
+    kind: ollama
+    base_url: http://localhost:11434
+    timeout_seconds: 900
+  openai_compatible:          # llama.cpp server, vLLM, LM Studio, ...
+    kind: openai_compatible
+    base_url: http://localhost:8080/v1
+    api_key_env: STOCKINTEL_LLM_API_KEY
+    timeout_seconds: 900
+
+# Model per task. Sizes fit a 4 GB VRAM GPU (RTX 3050 Laptop).
+tasks:
+  classify:
+    backend: ollama
+    model: "qwen3:4b"
+    temperature: 0.0
+    num_ctx: 4096
+    max_output_tokens: 512
+  extract:
+    backend: ollama
+    model: "qwen3:4b"
+    temperature: 0.0
+    num_ctx: 16384
+    max_output_tokens: 4096
+  narrative:
+    backend: ollama
+    model: "qwen3:4b"
+    temperature: 0.3
+    num_ctx: 16384
+    max_output_tokens: 4096
+  vision:
+    backend: ollama
+    model: "gemma3:4b"
+    temperature: 0.0
+    num_ctx: 8192
+    max_output_tokens: 2048
+
+embedding:
+  backend: ollama
+  model: "bge-m3"
+  dimension: 1024             # must match the pgvector column; changing it needs a migration
+
+tone:
+  model: "ProsusAI/finbert"   # runs on CPU through transformers
+  device: cpu
+
+limits:
+  llm_concurrency: 1          # one job at a time on the GPU
+  max_section_tokens: 12000   # longer sections are split
