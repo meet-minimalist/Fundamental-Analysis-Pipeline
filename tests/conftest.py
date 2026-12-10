@@ -32,7 +32,11 @@ def _tmp_data_root(tmp_path, monkeypatch):
 
 @pytest.fixture(scope="session")
 def db_engine():
-    """Engine for a migrated test database on the embedded server (or STOCKINTEL_TEST_DATABASE_URL)."""
+    """Engine for a fresh test database on the embedded server (or STOCKINTEL_TEST_DATABASE_URL).
+
+    Each pytest process gets its own database ``stockintel_test_<pid>`` (dropped at the end),
+    so parallel test runs never interfere.
+    """
     import os
 
     from sqlalchemy import create_engine, text
@@ -40,6 +44,7 @@ def db_engine():
     from stockintel.core.models import Base
 
     url = os.environ.get("STOCKINTEL_TEST_DATABASE_URL")
+    srv = db_name = None
     if not url:
         import pgserver
 
@@ -48,17 +53,19 @@ def db_engine():
         pgdata = REPO_ROOT / "data" / "pgdata"
         pgdata.mkdir(parents=True, exist_ok=True)
         srv = pgserver.get_server(str(pgdata), cleanup_mode=None)
-        if "(1 row)" not in srv.psql("SELECT 1 FROM pg_database WHERE datname = 'stockintel_test';"):
-            srv.psql("CREATE DATABASE stockintel_test;")
+        db_name = f"stockintel_test_{os.getpid()}"
+        srv.psql(f"DROP DATABASE IF EXISTS {db_name};")
+        srv.psql(f"CREATE DATABASE {db_name};")
         base = srv.get_uri().rpartition("/")[0]
-        url = base.replace("postgresql://", "postgresql+psycopg://", 1) + "/stockintel_test"
+        url = base.replace("postgresql://", "postgresql+psycopg://", 1) + f"/{db_name}"
     engine = create_engine(url, future=True)
     with engine.begin() as conn:
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-    Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     yield engine
     engine.dispose()
+    if srv is not None:
+        srv.psql(f"DROP DATABASE IF EXISTS {db_name};")
 
 
 @pytest.fixture
