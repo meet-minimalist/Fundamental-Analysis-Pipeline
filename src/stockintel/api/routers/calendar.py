@@ -20,7 +20,7 @@ router = APIRouter(tags=["calendar"])
 def calendar(
     *,
     date_from: Annotated[date | None, Query(alias="from", description="Default: today - 7 days")] = None,
-    date_to: Annotated[date | None, Query(alias="to", description="Default: today + 30 days")] = None,
+    date_to: Annotated[date | None, Query(alias="to", description="Default: today + 75 days")] = None,
     status: Annotated[
         list[str] | None, Query(description="expected | announced | received | processed | overdue")
     ] = None,
@@ -32,7 +32,7 @@ def calendar(
 ) -> list[CalendarItem]:
     today = q.today_local()
     date_from = date_from or today - timedelta(days=7)
-    date_to = date_to or today + timedelta(days=30)
+    date_to = date_to or today + timedelta(days=75)
     if date_to < date_from:
         raise HTTPException(status_code=422, detail="'to' is before 'from'")
     company_id = None

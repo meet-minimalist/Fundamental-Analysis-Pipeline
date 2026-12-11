@@ -204,6 +204,38 @@ def test_high_related_party_transactions(db_session, seed):
               period_type="Q", statement="other")
     r = run(db_session, c, "high_related_party_transactions")
     assert r.status == "flag" and r.evidence["values"]["pct_of_revenue"] == pytest.approx(15.0)
+    # the filing also lists each transaction; they must not be added to the total again
+    for name, amount in (("Promoter Co", 100), ("Fellow Subsidiary", 50)):
+        seed.fact(c, "raw:AmountOfRelatedPartyTransactionDuringTheReportingPeriod", date(2026, 9, 30), amount,
+                  period_type="Q", statement="other", dimension=name)
+    r = run(db_session, c, "high_related_party_transactions")
+    v = r.evidence["values"]
+    assert v["pct_of_revenue"] == pytest.approx(15.0) and v["total_source"] == "reported total"
+    assert v["largest"][0]["counterparty"] == "Promoter Co"
+
+
+
+def test_related_party_leaves_out_own_subsidiaries(db_session, seed):
+    from decimal import Decimal
+
+    from stockintel.core import models as m
+
+    c = seed.company(77)
+    for q in (date(2026, 6, 30), date(2026, 9, 30)):
+        seed.fact(c, "revenue_from_operations", q, 500, period_type="Q")
+    rows = (("Total", "", None), ("Sub Inc", "Wholly Owned Subsidiary", 400), ("Promoter Co", "Promoter Group", 60),
+            ("Sister Co", "Fellow Susbisidary", 40))
+    for name, rel, amount in rows:
+        value = 500 if amount is None else amount
+        seed.s.add(m.FinancialFact(
+            company_id=c.id, line_item="raw:AmountOfRelatedPartyTransactionDuringTheReportingPeriod",
+            period_end=date(2026, 9, 30), period_type="Q", statement="other", basis="standalone",
+            dimension="" if amount is None else name, value=Decimal(value),
+            meta={"rpt_relationship": rel} if rel else {}))
+    seed.s.flush()
+    v = run(db_session, c, "high_related_party_transactions").evidence["values"]
+    assert v["pct_of_revenue"] == pytest.approx(10.0)  # (60 + 40) / 1000
+    assert v["total_source"].startswith("sum of transactions without")
 
 
 def test_high_contingent_liabilities(db_session, seed):

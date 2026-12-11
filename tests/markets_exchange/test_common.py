@@ -53,6 +53,9 @@ def test_period_end_from_text():
     assert period_end_from_text("quarter and half year ended 31.12.2025") == date(2025, 12, 31)
     assert period_end_from_text("Half Yearly results for the period ended September 2026") == date(2026, 9, 30)
     assert period_end_from_text("Q2 FY27 earnings call") == date(2026, 9, 30)
+    assert period_end_from_text("Transcript of the Q3 FY 2025-26 Earnings Call") == date(2025, 12, 31)
+    assert period_end_from_text("q4 fy 24-25 call") == date(2025, 3, 31)
+    assert period_end_from_text("Q1 FY2025/26 presentation") == date(2025, 6, 30)
     assert period_end_from_text("To consider Fund Raising") is None
 
 

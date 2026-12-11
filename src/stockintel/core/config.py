@@ -56,6 +56,7 @@ class AppSettings(BaseModel):
     timezone: str = "Asia/Kolkata"
     data_root: Path = Path("./data")
     log_level: str = "INFO"
+    keep_awake: bool = True  # Windows: no idle sleep while a worker / bootstrap runs (core/power.py)
 
 
 class DatabaseSettings(BaseModel):

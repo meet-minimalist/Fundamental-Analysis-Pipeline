@@ -12,7 +12,7 @@ from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -254,7 +254,34 @@ def save_financial_facts(session: Session, records: Sequence[c.FinancialFactReco
 
 def save_shareholding(session: Session, records: Sequence[c.ShareholdingRecord]) -> int:
     rows = _with_company(session, records, drop=("isin", "source_url"))
-    return upsert(session, m.Shareholding, rows, ["company_id", "period_end", "category"])
+    n = upsert(session, m.Shareholding, rows, ["company_id", "period_end", "category"])
+    sync_shares_outstanding(session, {r["company_id"] for r in rows})
+    return n
+
+
+def sync_shares_outstanding(session: Session, company_ids: Iterable[int] | None = None) -> None:
+    """Set company.shares_outstanding from the latest 'total' shareholding row.
+
+    No exchange list gives the share count; the quarterly shareholding pattern does."""
+    ids = list(company_ids) if company_ids is not None else None
+    if ids is not None and not ids:
+        return
+    where = "AND h.company_id = ANY(:ids)" if ids is not None else ""
+    session.execute(
+        text(
+            f"""
+            UPDATE company c SET shares_outstanding = t.shares
+            FROM (
+                SELECT DISTINCT ON (h.company_id) h.company_id, h.shares
+                FROM shareholding h
+                WHERE h.category = 'total' AND h.shares IS NOT NULL {where}
+                ORDER BY h.company_id, h.period_end DESC
+            ) t
+            WHERE c.id = t.company_id AND c.shares_outstanding IS DISTINCT FROM t.shares
+            """
+        ),
+        {"ids": ids} if ids is not None else {},
+    )
 
 
 def save_pledges(session: Session, records: Sequence[c.PledgeRecord]) -> int:

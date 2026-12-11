@@ -73,8 +73,11 @@ def worker(
             await app_.run_worker_async(queues=qs, concurrency=concurrency,
                                         name=name or f"worker-{'-'.join(qs or ['all'])}", wait=wait)
 
+    from stockintel.core.power import keep_awake
+
     try:
-        run_async(main)
+        with keep_awake():
+            run_async(main)
     except KeyboardInterrupt:
         console.print("Worker stopped.")
 
@@ -149,9 +152,12 @@ def bootstrap(
 
     if not pilot and not isin:
         raise typer.BadParameter("use --pilot or --isin")
-    result = flows.bootstrap_pilot(limit=limit, price_days=price_days, announcement_days=days,
-                                   history_quarters=quarters, max_docs_per_type=max_docs or None,
-                                   skip=skip or (), sync_universe=sync_universe, isins=isin)
+    from stockintel.core.power import keep_awake
+
+    with keep_awake():
+        result = flows.bootstrap_pilot(limit=limit, price_days=price_days, announcement_days=days,
+                                       history_quarters=quarters, max_docs_per_type=max_docs or None,
+                                       skip=skip or (), sync_universe=sync_universe, isins=isin)
     table = Table("step", "seconds", "ok", "failed", "note")
     for name, secs, ok, failed, note in flows.summarize_bootstrap(result):
         table.add_row(name, f"{secs:.1f}", str(ok), str(failed), note)

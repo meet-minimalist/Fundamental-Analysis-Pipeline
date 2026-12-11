@@ -351,6 +351,12 @@ _LABEL_CONCEPT_PRIORITY = (
 )
 _LABEL_PREFIXES = ("DescriptionOf", "NameOfCounterParty", "NameOf", "TypeOf", "Particulars", "Details")
 _DIMENSION_MAX = 160
+# Related-party disclosure (Integrated Filing): text facts kept in the meta of each amount
+_RPT_TEXT = {
+    "TypeOfRelatedPartyTransaction": "rpt_type",
+    "DetailsOfOtherRelatedPartyTransaction": "rpt_details",
+    "RelationshipOfTheCounterpartyWithTheListedEntityOrItsSubsidiary": "rpt_relationship",
+}
 
 
 def _basis_from_text(text: str | None) -> str | None:
@@ -391,6 +397,7 @@ class _Labels:
         self.by_context: dict[str, str] = {}
         self.by_axis_member: dict[tuple[str, str], str] = {}
         self.by_member: dict[str, str] = {}
+        self.rpt: dict[str, dict[str, str]] = defaultdict(dict)  # context id -> related-party details
         candidates: dict[str, list[tuple[int, str]]] = defaultdict(list)
         for f in inst.facts:
             if f.is_numeric or not f.text:
@@ -398,6 +405,9 @@ class _Labels:
             ctx = inst.contexts.get(f.context_id)
             if ctx is None or not ctx.dims:
                 continue
+            key = _RPT_TEXT.get(f.concept)
+            if key:
+                self.rpt[f.context_id][key] = f.text.strip()[:200]
             if f.concept in _LABEL_CONCEPT_PRIORITY:
                 rank = _LABEL_CONCEPT_PRIORITY.index(f.concept)
             elif f.concept.startswith(_LABEL_PREFIXES):
@@ -528,6 +538,7 @@ def parse_results(
                     source_concept=f.concept[:255],
                     source_url=source_url,
                     is_audited=audited,
+                    meta=dict(labels.rpt.get(ctx.id, {})) if ctx.dims else {},
                 ),
             )
         )

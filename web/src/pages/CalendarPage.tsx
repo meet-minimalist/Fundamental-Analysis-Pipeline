@@ -15,7 +15,7 @@ function groupByDay(items: CalendarItem[]): [string, CalendarItem[]][] {
 
 export function CalendarPage() {
   const [from, setFrom] = useState(todayIso(-7));
-  const [to, setTo] = useState(todayIso(30));
+  const [to, setTo] = useState(todayIso(75));
   const [status, setStatus] = useState("");
   const [eventType, setEventType] = useState("");
   const [watchlist, setWatchlist] = useState(false);

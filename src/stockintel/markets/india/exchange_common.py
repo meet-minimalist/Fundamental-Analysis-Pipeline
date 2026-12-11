@@ -307,7 +307,8 @@ _PERIOD_PATTERNS = [
     re.compile(_ENDED + r"\s*(?:on\s+)?" + _MON + r",?\s+(\d{4})"),
 ]
 _NUMERIC_ENDED = re.compile(_ENDED + r"\s*(?:on\s+)?(\d{1,2})[./-](\d{1,2})[./-](\d{4})")
-_QUARTER_FY = re.compile(r"\bq([1-4])\s*(?:fy|f\.y\.)\s*'?(\d{2,4})\b")
+# "Q2 FY27", "Q3FY2026", "Q3 FY 2025-26" (the year range ends in the fiscal year)
+_QUARTER_FY = re.compile(r"\bq([1-4])\s*(?:fy|f\.y\.)\s*'?(\d{2,4})(?:\s*[-\u2013/]\s*(\d{2,4}))?\b")
 
 
 def period_end_from_text(text: str | None) -> date | None:
@@ -340,6 +341,9 @@ def period_end_from_text(text: str | None) -> date | None:
     for m in _QUARTER_FY.finditer(low):
         q, fy = int(m.group(1)), int(m.group(2))
         fy = fy + 2000 if fy < 100 else fy
+        if m.group(3):  # "2025-26": the fiscal year is the second year
+            second = int(m.group(3))
+            fy = (fy // 100) * 100 + second if second < 100 else second
         found.append(quarter_end(fy, q))
     plausible = [d for d in found if 1990 <= d.year <= 2100]
     return max(plausible) if plausible else None

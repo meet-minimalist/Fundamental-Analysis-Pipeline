@@ -757,6 +757,12 @@ def auditor_qualification(ctx: RuleContext) -> RuleResult:
     return clear("unmodified opinion, no adverse CARO remark", period_end=latest)
 
 
+def _own_subsidiary(relationship: str | None) -> bool:
+    """'Subsidiary', 'Wholly owned subsidiary', 'Step-down subsidiary' -> True; 'Fellow subsidiary' -> False."""
+    low = (relationship or "").lower().replace("susbsidiary", "subsidiary").replace("subsidary", "subsidiary")
+    return "subsidiar" in low and "fellow" not in low and "holding" not in low
+
+
 @rule("high_related_party_transactions")
 def high_related_party_transactions(ctx: RuleContext) -> RuleResult:
     from stockintel.analytics.timeseries import FinData
@@ -767,7 +773,22 @@ def high_related_party_transactions(ctx: RuleContext) -> RuleResult:
     end = rows[-1].period_end
     latest = [r for r in rows if r.period_end == end and r.value is not None]
     basis = latest[0].basis if latest else "standalone"
-    total = sum(float(r.value) for r in latest if r.basis == basis)
+    same = [r for r in latest if r.basis == basis]
+    # The filing has one total row (no dimension) plus one row per transaction.
+    # Use the total when it is there; adding both counts everything twice.
+    totals = [r for r in same if not r.dimension]
+    items = [r for r in same if r.dimension]
+    typed = [r for r in items if (r.meta or {}).get("rpt_relationship")]
+    if typed:
+        # Deals with the company's own subsidiaries cancel out in the consolidated accounts: leave them out.
+        # Fellow subsidiaries, promoters, directors, associates stay in.
+        items = [r for r in items if not _own_subsidiary((r.meta or {}).get("rpt_relationship"))]
+        total, source = sum(float(r.value) for r in items), "sum of transactions without own subsidiaries"
+    elif totals:
+        total, source = float(totals[0].value), "reported total"
+    else:
+        total, source = sum(float(r.value) for r in items), "sum of transactions"
+    biggest = sorted(items, key=lambda r: float(r.value), reverse=True)[:3]
     fd = ctx.fin()
     if fd is None:
         return unknown("no revenue data")
@@ -786,7 +807,10 @@ def high_related_party_transactions(ctx: RuleContext) -> RuleResult:
     pct = total / rev * 100.0
     lim = float(ctx.params.get("pct_of_revenue_min", 10))
     vals = {"rpt_amount_inr": total, "half_year_revenue_inr": rev, "pct_of_revenue": pct, "threshold": lim,
-            "period_end": end, "basis": basis, "transactions": len(latest)}
+            "period_end": end, "basis": basis, "transactions": len(items),
+            "total_source": source,
+            "largest": [{"counterparty": r.dimension, "amount_inr": float(r.value),
+                         **{k: v for k, v in (r.meta or {}).items() if k.startswith("rpt_")}} for r in biggest]}
     if pct >= lim:
         sev = Severity.INFO.value if ctx.is_financial else None
         note = " (lender: amounts include loans and treasury flows)" if ctx.is_financial else ""

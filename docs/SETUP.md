@@ -36,3 +36,22 @@ Open http://127.0.0.1:8000. Demo data for UI work: see `src/stockintel/api/READM
 ## Known local issue
 
 On this PC the DNS resolver times out for www.sebi.gov.in, so SEBI orders are not collected yet.
+
+## Power settings for 24x7 (laptop)
+
+This laptop uses Windows Modern Standby. When it is idle, Windows goes to standby and turns the
+network off, so downloads stop (seen during the pilot run: pauses of about 17 minutes).
+
+- The worker and `jobs bootstrap` ask Windows not to sleep on idle while they run
+  (`app.keep_awake` in `config/settings.yaml`). This changes no system setting.
+- For true 24x7, also set the power plan: never sleep and never hibernate when plugged in.
+  The screen can still turn off.
+
+```powershell
+powercfg /change standby-timeout-ac 0
+```
+```powershell
+powercfg /change hibernate-timeout-ac 0
+```
+- Keep the laptop on the charger. In Settings > System > Power, set "When I close the lid" to
+  "Do nothing" if the lid stays closed.

@@ -126,9 +126,11 @@ def compute_valuation(
         why = None if evx is not None else ("EBITDA <= 0" if ebitda is not None else "no TTM EBITDA")
         out.append(metric(isin, "ev_ebitda", evx, d, "D", b, "x", why))
         out.append(metric(isin, "ev_ebitda_vs_peers", evx, d, "D", b, "x", why))
-    fcf = fd.ttm("fcf", bs_end).value if bs_end else None
+    # Lenders: loan growth runs through operating cash flow, so FCF is not meaningful.
+    fcf = fd.ttm("fcf", bs_end).value if bs_end and not financial else None
+    fcf_why = f"not meaningful for {fd.template}" if financial else "no TTM free cash flow"
     out.append(metric(isin, "fcf_yield", None if fcf is None else fcf / mcap * 100, d, "D", b, "pct",
-                      None if fcf is not None else "no TTM free cash flow"))
+                      None if fcf is not None else fcf_why))
 
     # own history of P/E at quarter ends
     hist = []

@@ -8,6 +8,7 @@ app:
   timezone: Asia/Kolkata
   data_root: ./data            # relative paths resolve against the repository root
   log_level: INFO
+  keep_awake: true             # Windows: workers ask the PC not to sleep on idle (no system setting is changed)
 
 database:
   url: embedded               # embedded = local PostgreSQL from pgserver (pilot). Or a real URL:

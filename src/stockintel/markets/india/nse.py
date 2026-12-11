@@ -91,8 +91,8 @@ def _csv_rows(text: str) -> list[dict[str, str]]:
 
 def _url(value: Any, archives_url: str) -> str | None:
     text = str(value or "").strip()
-    if not text or text in ("-", "null") or text.endswith("/null"):
-        return None
+    if not text or text in ("-", "null") or text.endswith(("/null", "/-", "/")):
+        return None  # NSE sends "-" (or a folder with "-" as file name) when there is no file
     if text.startswith(("http://", "https://")):
         return text
     return archives_url.rstrip("/") + "/" + text.lstrip("/")

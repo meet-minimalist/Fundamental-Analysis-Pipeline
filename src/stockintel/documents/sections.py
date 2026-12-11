@@ -815,7 +815,7 @@ def _auditor_annexures(ctx: _Ctx, a: int, b: int, basis: str | None) -> list[Sec
             found.append((pno, ln.idx, kind, ln.text[:200]))
             break
     out = []
-    for i, (pno, idx, kind, title) in enumerate(found):
+    for i, (pno, _idx, kind, title) in enumerate(found):
         if i + 1 < len(found):
             nxt_page, nxt_idx = found[i + 1][0], found[i + 1][1]
             end = nxt_page - 1 if nxt_idx < 5 else nxt_page
