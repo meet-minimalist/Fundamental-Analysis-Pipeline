@@ -6,6 +6,8 @@ document:
   pages_file: tests/fixtures/documents/craftsman_crisil_2026_07_pages.json
   company: Craftsman Automation Limited
   doc_type: rating_rationale
+  title: CRISIL credit bulletin on Craftsman Automation
+  doc_date: 2026-07-28
 expected:
   - key: agency
     value: {name: Crisil}

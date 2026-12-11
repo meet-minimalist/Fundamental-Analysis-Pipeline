@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -98,6 +99,12 @@ def load_pages(path: Path) -> list[str]:
     return list(pages)
 
 
+def _as_date(v: Any) -> date | None:
+    if v is None or isinstance(v, date):
+        return v
+    return date.fromisoformat(str(v))
+
+
 def load_case(path: Path | str) -> GoldenCase:
     path = Path(path)
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -109,7 +116,7 @@ def load_case(path: Path | str) -> GoldenCase:
     sections = [SectionRecord(**s) for s in doc.get("sections", [])]
     inp = ExtractionInput(
         pages=pages, sections=sections, doc_type=doc.get("doc_type"), company_name=doc.get("company"),
-        title=doc.get("title"),
+        title=doc.get("title"), period_end=_as_date(doc.get("period_end")), doc_date=_as_date(doc.get("doc_date")),
     )
     expected = [ExpectedFact(**e) for e in data.get("expected") or []]
     return GoldenCase(case=str(data.get("case") or path.stem), module=str(data["module"]), inp=inp, expected=expected, path=path)

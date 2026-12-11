@@ -5,6 +5,9 @@ document:
   pages_file: tests/fixtures/documents/sansera_q2fy27_transcript_pages.json
   company: Sansera Engineering Limited
   doc_type: transcript
+  title: Sansera Engineering Q2 FY27 earnings call transcript
+  doc_date: 2026-11-06
+  period_end: 2026-09-30
 expected:
   - key: capex
     value: {target_text: "8,000 million"}

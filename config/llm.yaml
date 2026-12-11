@@ -1,45 +1,58 @@
-# Local LLM configuration. No Claude / no paid API by default.
+# LLM configuration. Never Claude in the pipeline.
+# Default (since 11 Dec 2026): Google Gemini API, model gemini-4-hydrogen, through its
+# OpenAI-compatible endpoint. The key is read from the environment or from .env (never put it here):
+#   GEMINI_API_KEY=...
+# Local Ollama stays available as a fallback. Best local setting on the golden set (11 Dec 2026,
+# prompts v2): qwen3:4b, F1 0.62, 7.5 min for 6 cases on the 4 GB RTX 3050. Use it like this:
+#   backend: ollama, model: "qwen3:4b", num_ctx: 8192, max_output_tokens: 2048, options: {num_gpu: 99}
+#   and start Ollama with OLLAMA_FLASH_ATTENTION=1 OLLAMA_KV_CACHE_TYPE=q8_0 (q8 context cache).
 # Change a model or a server here; code does not change.
 
-default_backend: ollama
+default_backend: gemini
 
 backends:
+  gemini:
+    kind: openai_compatible
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    api_key_env: GEMINI_API_KEY
+    timeout_seconds: 300
+    max_retries: 5            # 429 rate limit / 5xx: back off and retry
   ollama:
     kind: ollama
     base_url: http://localhost:11434
     timeout_seconds: 900
-  openai_compatible:          # llama.cpp server, vLLM, LM Studio, ...
+  openai_compatible:          # llama.cpp server, vLLM, LM Studio, a cloud GPU through an SSH tunnel, ...
     kind: openai_compatible
     base_url: http://localhost:8080/v1
     api_key_env: STOCKINTEL_LLM_API_KEY
     timeout_seconds: 900
 
-# Model per task. Sizes fit a 4 GB VRAM GPU (RTX 3050 Laptop).
+# Model per task. num_ctx only sets the text window size for the cloud model (1M context).
 tasks:
   classify:
-    backend: ollama
-    model: "qwen3:4b"
+    backend: gemini
+    model: "gemini-4-hydrogen"
     temperature: 0.0
-    num_ctx: 4096
-    max_output_tokens: 512
+    num_ctx: 32768
+    max_output_tokens: 1024
   extract:
-    backend: ollama
-    model: "qwen3:4b"
+    backend: gemini
+    model: "gemini-4-hydrogen"
     temperature: 0.0
-    num_ctx: 16384
-    max_output_tokens: 4096
+    num_ctx: 131072
+    max_output_tokens: 8192
   narrative:
-    backend: ollama
-    model: "qwen3:4b"
+    backend: gemini
+    model: "gemini-4-hydrogen"
     temperature: 0.3
-    num_ctx: 16384
-    max_output_tokens: 4096
+    num_ctx: 131072
+    max_output_tokens: 8192
   vision:
-    backend: ollama
-    model: "gemma3:4b"
+    backend: gemini
+    model: "gemini-4-hydrogen"
     temperature: 0.0
-    num_ctx: 8192
-    max_output_tokens: 2048
+    num_ctx: 32768
+    max_output_tokens: 4096
 
 embedding:
   backend: ollama
@@ -51,5 +64,5 @@ tone:
   device: cpu
 
 limits:
-  llm_concurrency: 1          # one job at a time on the GPU
-  max_section_tokens: 6000    # longer text is split; 4 GB VRAM: long windows are slow and time out
+  llm_concurrency: 2          # parallel calls per process (cloud API; set 1 for a local GPU)
+  max_section_tokens: 30000   # longer text is split (local 4 GB GPU: use 6000)

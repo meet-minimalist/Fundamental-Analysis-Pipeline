@@ -2,8 +2,8 @@
 
 Usage (models must already be pulled in Ollama):
 
-    .venv/Scripts/python scripts/compare_models.py qwen3:4b nanbeige/Nanbeige4.3-3B:q4_k_m \
-        --base-url http://127.0.0.1:11434 --out data/runs/model_eval
+    .venv/Scripts/python scripts/compare_models.py qwen3:4b gemma3:4b --backend ollama \
+        --num-ctx 8192 --max-output 2048 --out data/runs/model_eval
 
 Each model runs every case in tests/golden/cases with the 'extract' task settings of
 config/llm.yaml (only the model name and the server change). Writes <out>.json and <out>.md.
@@ -25,19 +25,31 @@ from stockintel.extract.eval import evaluate_case, load_cases, summarize
 from stockintel.llm.gateway import LLMGateway
 
 
-def gateway_for(model: str, base_url: str | None, think: str) -> LLMGateway:
+def gateway_for(model: str, base_url: str | None, think: str, backend: str | None = None,
+                num_ctx: int | None = None, max_output: int | None = None,
+                num_gpu: int | None = None) -> LLMGateway:
+    """config/llm.yaml with only the test settings changed (the file itself is not changed)."""
     cfg = copy.deepcopy(load_yaml("llm"))
-    if base_url:
-        cfg["backends"]["ollama"]["base_url"] = base_url
     for task in ("extract", "classify"):
-        cfg["tasks"][task]["model"] = model
+        tc = cfg["tasks"][task]
+        tc["model"] = model
+        if backend:
+            tc["backend"] = backend
+        if num_ctx:  # also limits the text window: window = num_ctx - max_output - prompt overhead
+            tc["num_ctx"] = num_ctx
+        if max_output:
+            tc["max_output_tokens"] = max_output
+        if num_gpu is not None:  # Ollama: number of layers on the GPU (99 = all)
+            tc["options"] = {**(tc.get("options") or {}), "num_gpu": num_gpu}
         if think != "auto":
-            cfg["tasks"][task]["think"] = think == "on"
+            tc["think"] = think == "on"
+    if base_url:
+        cfg["backends"][cfg["tasks"]["extract"]["backend"]]["base_url"] = base_url
     return LLMGateway(cfg)
 
 
-def run_model(model: str, cases: list, base_url: str | None, think: str) -> dict:
-    llm = gateway_for(model, base_url, think)
+def run_model(model: str, cases: list, base_url: str | None, think: str, **settings) -> dict:
+    llm = gateway_for(model, base_url, think, **settings)
     rows, metrics = [], []
     t_all = time.perf_counter()
     for case in cases:
@@ -90,7 +102,11 @@ def main() -> None:
     ap.add_argument("models", nargs="+")
     ap.add_argument("--golden", default="tests/golden/cases")
     ap.add_argument("--module", default=None)
-    ap.add_argument("--base-url", default=None, help="Ollama URL (default: config/llm.yaml)")
+    ap.add_argument("--base-url", default=None, help="Server URL of the backend (default: config/llm.yaml)")
+    ap.add_argument("--backend", default=None, help="Backend name from llm.yaml, e.g. ollama (default: as configured)")
+    ap.add_argument("--num-ctx", type=int, default=None, help="Context size; also sets the text window size")
+    ap.add_argument("--max-output", type=int, default=None, help="Max output tokens per answer")
+    ap.add_argument("--num-gpu", type=int, default=None, help="Ollama: layers on the GPU (99 = all)")
     ap.add_argument("--think", choices=("auto", "on", "off"), default="auto")
     ap.add_argument("--out", default="data/runs/model_eval")
     args = ap.parse_args()
@@ -101,7 +117,8 @@ def main() -> None:
     print(f"{len(cases)} golden cases")
     results = []
     for model in args.models:
-        results.append(run_model(model, cases, args.base_url, args.think))
+        results.append(run_model(model, cases, args.base_url, args.think, backend=args.backend,
+                                 num_ctx=args.num_ctx, max_output=args.max_output, num_gpu=args.num_gpu))
         Path(args.out + ".json").write_text(json.dumps(results, indent=1, default=str), encoding="utf-8")
     Path(args.out + ".md").write_text(to_markdown(results), encoding="utf-8")
     print(to_markdown(results))

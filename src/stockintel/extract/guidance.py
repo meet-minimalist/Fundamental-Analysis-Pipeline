@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date
 from typing import Any, Literal
 
@@ -50,6 +51,7 @@ from stockintel.extract.base import (
     register_extractor,
 )
 from stockintel.extract.evidence import normalize_text, numbers_in
+from stockintel.extract.speakers import ANALYST, MANAGEMENT, MODERATOR, annotate, role_of, speaker_roles
 from stockintel.llm.prompts import EVIDENCE_RULES, PromptTemplate, register
 from stockintel.llm.schemas import EvidenceItem
 
@@ -90,24 +92,50 @@ class GuidanceOutput(BaseModel):
 GUIDANCE_PROMPT = register(
     PromptTemplate(
         name="guidance",
-        description="Forward-looking management guidance from transcripts and presentations.",
+        description="Forward-looking management guidance from transcripts and presentations (v2: examples, roles).",
         system=(
             "You read earnings-call transcripts and investor presentations of Indian listed companies.\n"
-            "List each forward-looking promise or target that MANAGEMENT gives (not analysts): growth, "
-            "revenue, margins, volumes, capex, capacity, plant start dates, order inflow or order book, "
-            "debt reduction, market share, new products.\n"
+            "Find GUIDANCE: a target for the FUTURE that the company's MANAGEMENT states, with a number or a date.\n\n"
+            "Rules:\n"
+            "1. Only management. In transcripts each turn starts with 'Name [role]:'. Use only text after "
+            "'[management]:'. A question by an '[analyst]' is never guidance, even when management answers 'yes'; "
+            "then quote management's answer only if it states the target itself.\n"
+            "2. Only the future, seen from the document date. Results already reported (last quarter, H1, last "
+            "year, 'we achieved', 'was', 'grew') are NOT guidance.\n"
+            "3. Only concrete targets: a number (growth %, margin %, amount, capacity, days) or a date / period for "
+            "an event (plant start, product launch). Vague words without a number or date are NOT guidance.\n"
+            "4. One item per target. If one sentence has two targets (revenue growth and margin), give two items.\n\n"
+            "Examples (management speaking, document date 2026-10-30):\n"
+            "- 'We expect revenue growth of 18 to 20% for FY27.' -> metric revenue_growth, target_text "
+            "'revenue growth of 18 to 20%', period_text 'FY27'.\n"
+            "- 'The new plant will be commissioned by March 2027.' -> metric plant_commissioning, target_text "
+            "'new plant will be commissioned', period_text 'by March 2027'.\n"
+            "- 'Capex for this year will be around Rs 400 crores.' -> metric capex, target_text "
+            "'around Rs 400 crores', period_text 'this year'.\n"
+            "- 'We are targeting working capital of around 100 days by year end.' -> metric other, target_text "
+            "'working capital of around 100 days', period_text 'by year end'.\n"
+            "NOT guidance:\n"
+            "- 'We recorded order inflows of Rs 4,102 crores in H1.' (past result)\n"
+            "- 'We remain optimistic about the coming quarters.' (no number, no date)\n"
+            "- 'We will have a very strong order book.' (no number)\n"
+            "- Analyst: 'So should we assume 25% margin next year?' (an analyst question)\n\n"
             "For each item return:\n"
-            "- metric: one of " + ", ".join(METRICS) + ". Use 'other' when no name fits.\n"
+            "- metric: one of " + ", ".join(METRICS) + ". Use 'other' when no name fits (working capital days, "
+            "ROCE, debt days, share of a segment in revenue, ...).\n"
             "- target_text: the target in the words of the text (copy numbers exactly).\n"
-            "- period_text: the period words exactly as written ('by FY27', 'next two quarters', 'H2'), "
-            "or null when the text gives no period.\n"
-            "- speaker: the name of the speaker shown before the text, or null.\n"
-            "Do not list past results, only targets for the future. Do not list vague hopes without a "
-            "target ('we are optimistic').\n\n" + EVIDENCE_RULES
+            "- period_text: the period words exactly as written ('by FY27', 'next two quarters', 'H2'), or null.\n"
+            "- speaker: the name before '[management]:', or null.\n"
+            "If there is no guidance in the text, return an empty list.\n\n" + EVIDENCE_RULES
         ),
-        user="Company: {{ company }}\nDocument: {{ doc_type }} {{ title }}\nPeriod: {{ period }}\n\n{{ text }}",
+        user=(
+            "Company: {{ company }}\nDocument: {{ doc_type }} {{ title }}\n"
+            "{% if doc_date %}Document date: {{ doc_date }}\n{% endif %}"
+            "{% if period %}Results period: quarter ended {{ period }}\n{% endif %}\n{{ text }}"
+        ),
     )
 )
+
+_NUMBER = re.compile(r"\d")
 
 
 @register_extractor
@@ -119,13 +147,31 @@ class GuidanceExtractor(Extractor):
     prompt = GUIDANCE_PROMPT
     max_whole_doc_pages = 60
 
+    def windows(self, inp: ExtractionInput, max_tokens: int) -> list[TextWindow]:
+        """Transcripts: speaker lines get their role ('Name [management]:') before the model reads them."""
+        roles = speaker_roles(inp.pages)
+        if any(r == MANAGEMENT for r in roles.values()):
+            inp = replace(inp, pages=annotate(inp.pages, roles))
+        return super().windows(inp, max_tokens)
+
     def items(self, output: Any, window: TextWindow, inp: ExtractionInput) -> list[FactDraft]:
         out: GuidanceOutput = output
-        return [
-            FactDraft(g.metric, g.model_dump(exclude={"evidence"}), g.evidence)
-            for g in out.guidance
-            if g.target_text.strip()
-        ]
+        roles = speaker_roles(inp.pages)
+        drafts = []
+        for g in out.guidance:
+            if not g.target_text.strip():
+                continue
+            # code filters: a target needs a number or a period; analysts and the moderator give no guidance
+            if not _NUMBER.search(g.target_text) and not (g.period_text or "").strip():
+                continue
+            speaker = g.speaker
+            page = g.evidence.page
+            if page and 1 <= page <= len(inp.pages):
+                speaker = speaker_before(inp.pages[page - 1], g.evidence.quote) or speaker
+            if role_of(speaker, roles) in (ANALYST, MODERATOR):
+                continue
+            drafts.append(FactDraft(g.metric, g.model_dump(exclude={"evidence"}), g.evidence))
+        return drafts
 
 
 # --------------------------------------------------------------------------- numbers of a target

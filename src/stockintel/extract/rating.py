@@ -62,12 +62,24 @@ RATING_PROMPT = register(
         name="rating_rationale",
         description="Credit rating rationale: agency, instruments, drivers, sensitivities, liquidity.",
         system=(
-            "You read a credit rating rationale (press release) by an Indian rating agency (CRISIL, ICRA, CARE, "
-            "India Ratings, Acuite, Infomerics, Brickwork).\n"
-            "Return the agency; each rated instrument with amount (as written), rating, outlook and rating action; "
-            "the key rating drivers (strengths and weaknesses, one item each, short); the rating sensitivities "
-            "(factors for upgrade = upward, for downgrade = downward); the liquidity assessment; and "
-            "issuer_not_cooperating only if the text says the issuer did not cooperate.\n\n" + EVIDENCE_RULES
+            "You read a document by an Indian credit rating agency (CRISIL, ICRA, CARE, India Ratings, Acuite, "
+            "Infomerics, Brickwork): a rating rationale, a press release or a short credit bulletin.\n"
+            "Every such document names ratings, so always fill what the text shows:\n"
+            "- agency: the name of the agency.\n"
+            "- instruments: one item for EACH rated facility or instrument (each row of a rating table): "
+            "instrument name, amount as written, rating symbol as written (e.g. 'CARE A+; Positive', "
+            "'Crisil AA-/Positive', '[ICRA]A1+'), outlook, and the rating action (assigned, reaffirmed, upgraded, "
+            "downgraded, withdrawn, placed on watch) if the text gives it. Rows with the same instrument type and "
+            "rating can be one item.\n"
+            "- drivers: one item for EACH heading or bullet under 'Key strengths' / 'Key rating strengths' "
+            "(kind = strength) and 'Key weaknesses' / 'Key rating weaknesses' / 'Key rating constraints' "
+            "(kind = weakness). text = the heading in a few words. Do not merge several headings into one item.\n"
+            "- sensitivities: each factor under 'Positive factors' / upgrade triggers (direction = upward) and "
+            "'Negative factors' / downgrade triggers (direction = downward).\n"
+            "- liquidity: the assessment word after 'Liquidity:' (Adequate, Strong, Stretched, Poor, ...).\n"
+            "- issuer_not_cooperating: only if the text says the issuer did not cooperate.\n"
+            "A short bulletin may have only a rating table: then give agency and instruments, and empty lists "
+            "for the rest. Do not invent drivers that the text does not have.\n\n" + EVIDENCE_RULES
         ),
         user="Rated company: {{ company }}\n{% if title %}Document: {{ title }}\n{% endif %}\n{{ text }}",
     )

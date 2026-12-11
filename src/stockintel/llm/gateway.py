@@ -81,6 +81,9 @@ class TaskConfig:
     max_output_tokens: int = 1024
     think: bool | None = None  # None = automatic (off for known reasoning models)
     seed: int | None = None
+    # extra backend options, e.g. Ollama {"num_gpu": 99}: put all layers on the GPU (Ollama's own
+    # estimate is careful and can leave most layers on the CPU, which is many times slower)
+    options: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, name: str, data: dict[str, Any], default_backend: str) -> TaskConfig:
@@ -93,6 +96,7 @@ class TaskConfig:
             max_output_tokens=int(data.get("max_output_tokens", 1024)),
             think=data.get("think"),
             seed=data.get("seed"),
+            options=dict(data.get("options") or {}),
         )
 
     def resolved_think(self) -> bool | None:
@@ -215,8 +219,10 @@ class Backend:
         api_key: str | None = None,
         extra_body: dict[str, Any] | None = None,
         transport: httpx.BaseTransport | None = None,
+        max_retries: int = 0,
     ):
         self.name = name
+        self.max_retries = max_retries
         self.base_url = base_url.rstrip("/")
         self.timeout = httpx.Timeout(timeout_seconds, connect=connect_timeout)
         self.extra_body = dict(extra_body or {})
@@ -228,7 +234,20 @@ class Backend:
     def close(self) -> None:
         self._client.close()
 
+    RETRY_STATUS = (429, 500, 502, 503, 504)
+
     def _request(self, method: str, path: str, *, json_body: Any = None, timeout: float | None = None) -> httpx.Response:
+        """One HTTP call. Cloud APIs: 429 / 5xx are retried with back-off (Retry-After is respected)."""
+        for attempt in range(self.max_retries + 1):
+            resp = self._request_once(method, path, json_body=json_body, timeout=timeout)
+            if resp.status_code not in self.RETRY_STATUS or attempt == self.max_retries:
+                return resp
+            wait = _retry_after(resp) or min(60.0, 2.0 * 2**attempt)
+            log.warning("%s: HTTP %s on %s, retry %d in %.0fs", self.name, resp.status_code, path, attempt + 1, wait)
+            time.sleep(wait)
+        return resp
+
+    def _request_once(self, method: str, path: str, *, json_body: Any = None, timeout: float | None = None) -> httpx.Response:
         kwargs: dict[str, Any] = {"json": json_body}
         if timeout is not None:  # passing timeout=None to httpx would switch timeouts off
             kwargs["timeout"] = httpx.Timeout(timeout, connect=3.0)
@@ -403,6 +422,35 @@ BACKEND_KINDS: dict[str, type[Backend]] = {
 }
 
 
+def _merge_extra(task_options: dict[str, Any], extra: dict[str, Any]) -> dict[str, Any]:
+    """Task options from llm.yaml go to the backend "options"; per-call extra values win."""
+    out = dict(extra)
+    if task_options:
+        out["options"] = {**task_options, **(extra.get("options") or {})}
+    return out
+
+
+def _retry_after(resp: httpx.Response) -> float | None:
+    try:
+        return min(120.0, float(resp.headers.get("retry-after", "")))
+    except ValueError:
+        return None
+
+
+def api_key_from_env(name: str | None) -> str | None:
+    """API key from the environment, else from the .env file in the repository root (never from config)."""
+    if not name:
+        return None
+    if os.environ.get(name):
+        return os.environ[name]
+    from dotenv import dotenv_values
+
+    from stockintel.core.config import REPO_ROOT
+
+    env_file = REPO_ROOT / ".env"
+    return (dotenv_values(env_file).get(name) or None) if env_file.exists() else None
+
+
 def make_backend(name: str, cfg: dict[str, Any], transport: httpx.BaseTransport | None = None) -> Backend:
     kind = cfg.get("kind", name)
     if kind not in BACKEND_KINDS:
@@ -412,9 +460,10 @@ def make_backend(name: str, cfg: dict[str, Any], transport: httpx.BaseTransport 
         name,
         str(cfg["base_url"]),
         timeout_seconds=float(cfg.get("timeout_seconds", 900)),
-        api_key=os.environ.get(key_env) if key_env else None,
+        api_key=api_key_from_env(key_env),
         extra_body=cfg.get("extra_body"),
         transport=transport,
+        max_retries=int(cfg.get("max_retries", 0)),
     )
 
 
@@ -527,7 +576,7 @@ class LLMGateway:
             max_tokens=max_out,
             think=options["think"] if "think" in options else tc.resolved_think(),
             seed=options.get("seed", tc.seed),
-            extra=dict(options.get("extra", {})),
+            extra=_merge_extra(tc.options, options.get("extra", {})),
         )
         result = self._chat(backend, req)
         if schema is None:

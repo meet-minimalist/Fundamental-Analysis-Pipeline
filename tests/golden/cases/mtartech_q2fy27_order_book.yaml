@@ -5,6 +5,9 @@ document:
   pages_file: tests/fixtures/documents/mtartech_q2fy27_presentation_pages.json
   company: MTAR Technologies Limited
   doc_type: presentation
+  title: MTAR Technologies Q2 FY27 investor presentation
+  doc_date: 2026-10-30
+  period_end: 2026-09-30
 expected:
   - key: order_book
     value: {value_text: "5,976.5"}

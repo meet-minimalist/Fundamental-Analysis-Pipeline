@@ -59,13 +59,19 @@ ORDER_BOOK_PROMPT = register(
         description="Order book, inflows, execution period, large orders.",
         system=(
             "You read documents of an Indian listed company that works on orders (capital goods, construction, "
-            "engineering, defence). Find its order book.\nReturn:\n"
-            "- order_book: total order book / unexecuted orders / backlog, amount as written and the date. If the "
-            "text gives a split by segment, add one item per segment with 'segment' set, and one for the total.\n"
-            "- order_inflows: new orders received in a period.\n"
-            "- execution_periods: how long the order book takes to execute.\n"
-            "- large_orders: single large orders with customer and value.\n"
-            "Do not return revenue or turnover as an order book.\n\n" + EVIDENCE_RULES
+            "engineering, defence). Find facts about its orders. Definitions:\n"
+            "- order_book: the value of orders NOT YET EXECUTED on a date (also called order backlog, unexecuted "
+            "orders, orders in hand). Example: 'Order book of Rs 5,976 Cr as on 30th Sept 2026'. If the text "
+            "gives a split by segment or business, add one item per segment with 'segment' set, and one for the "
+            "total.\n"
+            "- order_inflows: the value of NEW orders received IN a period (order intake, orders secured, new "
+            "orders). Example: 'Secured orders worth Rs 1,207 Cr during Q2FY27'. This is not the order book.\n"
+            "- execution_periods: how long the order book takes to execute (e.g. 'executable over 18-24 months').\n"
+            "- large_orders: one single named order: customer or project, value, scope. Example: 'single largest "
+            "order of Rs 504 Cr for the Kaiga 5 & 6 projects'.\n"
+            "Do not return revenue, turnover, capacity or market size as orders. Charts in presentations often "
+            "show numbers without words: use a number only when the text near it says what it is.\n"
+            "If the text has none of these facts, return empty lists.\n\n" + EVIDENCE_RULES
         ),
         user="Company: {{ company }}\nDocument: {{ doc_type }} {{ title }}\nSection: {{ section }}\n\n{{ text }}",
     )

@@ -81,6 +81,7 @@ class ExtractionInput:
     company_name: str | None = None
     period_end: date | None = None
     title: str | None = None
+    doc_date: date | None = None  # filing / call date: lets the model tell future targets from past results
 
     @classmethod
     def from_db(cls, session: Session, document_id: int) -> ExtractionInput:
@@ -92,6 +93,7 @@ class ExtractionInput:
             pages=[p.text for p in parsed.pages], sections=sections, doc_type=doc.doc_type, document_id=doc.id,
             company_id=doc.company_id, isin=company.isin if company else None,
             company_name=company.name if company else None, period_end=doc.period_end, title=doc.title,
+            doc_date=doc.published_at.date() if getattr(doc, "published_at", None) else None,
         )
 
 
@@ -153,6 +155,7 @@ class Extractor:
             "title": inp.title or "",
             "doc_type": inp.doc_type or "",
             "period": inp.period_end.isoformat() if inp.period_end else "",
+            "doc_date": inp.doc_date.isoformat() if inp.doc_date else "",
         }
 
     # ------------------------------------------------------------------ windows

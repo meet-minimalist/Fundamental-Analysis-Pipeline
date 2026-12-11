@@ -193,3 +193,50 @@ def test_schema_for_marks_top_level_fields_required():
         items: list[int] = Field(default_factory=list)
 
     assert schema_for(Out)["required"] == ["agency", "items"]
+
+
+def test_openai_backend_retries_rate_limit(monkeypatch):
+    import httpx
+
+    from stockintel.llm import gateway as gw
+
+    monkeypatch.setattr(gw.time, "sleep", lambda s: None)
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        if len(calls) < 3:
+            return httpx.Response(429, headers={"retry-after": "1"}, json={"error": {"message": "rate limit"}})
+        return httpx.Response(200, json={"model": "m", "choices": [{"message": {"content": "{}"}, "finish_reason": "stop"}]})
+
+    be = gw.make_backend("cloud", {"kind": "openai_compatible", "base_url": "http://x/v1", "max_retries": 3},
+                         transport=httpx.MockTransport(handler))
+    resp = be._request("POST", "/chat/completions", json_body={})
+    assert resp.status_code == 200 and len(calls) == 3
+
+
+def test_api_key_from_env_prefers_environment(monkeypatch):
+    from stockintel.llm import gateway as gw
+
+    monkeypatch.setenv("SI_TEST_KEY", "from-env")
+    assert gw.api_key_from_env("SI_TEST_KEY") == "from-env"
+    assert gw.api_key_from_env(None) is None
+
+
+def test_task_options_reach_ollama():
+    import json
+
+    import httpx
+
+    from stockintel.llm.gateway import LLMGateway
+
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.update(json.loads(request.content))
+        return httpx.Response(200, json={"model": "m", "message": {"content": "hi"}, "done": True})
+
+    cfg = {"default_backend": "ollama", "backends": {"ollama": {"kind": "ollama", "base_url": "http://x"}},
+           "tasks": {"extract": {"model": "m", "num_ctx": 8192, "max_output_tokens": 256, "options": {"num_gpu": 99}}}}
+    LLMGateway(cfg, transport=httpx.MockTransport(handler)).complete("extract", [{"role": "user", "content": "hi"}])
+    assert seen["options"]["num_gpu"] == 99 and seen["options"]["num_ctx"] == 8192
