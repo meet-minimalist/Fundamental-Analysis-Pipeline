@@ -1,0 +1,23 @@
+# Hand-checked labels: MTAR Technologies Q2 FY27 investor presentation (order book slides).
+case: mtartech_q2fy27_order_book
+module: order_book
+document:
+  pages_file: tests/fixtures/documents/mtartech_q2fy27_presentation_pages.json
+  company: MTAR Technologies Limited
+  doc_type: presentation
+expected:
+  - key: order_book
+    value: {value_text: "5,976.5"}
+    page: 16
+  - key: order_book
+    value: {value_text: "4075.5", segment: Clean Energy}
+    page: 10
+  - key: order_inflow
+    value: {value_text: "1,207.2"}
+    page: 16
+  - key: large_order
+    value: {value_text: "504", scope: Kaiga}
+    page: 8
+  - key: large_order
+    value: {value_text: "45", customer: SLB}
+    page: 10

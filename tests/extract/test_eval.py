@@ -23,7 +23,7 @@ def test_golden_case_loads():
 
 
 def test_run_golden_perfect(fake_llm):
-    report = run_golden(GOLDEN, fake_llm(lambda msgs: PERFECT))
+    report = run_golden(GOLDEN, fake_llm(lambda msgs: PERFECT), module="audit")
     total = report["total"]
     assert total["recall"] == 1.0 and total["precision"] == 1.0
     assert total["quote_match_rate"] == 1.0 and total["page_accuracy"] == 1.0

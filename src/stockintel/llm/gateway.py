@@ -148,7 +148,17 @@ def inline_refs(schema: dict[str, Any]) -> dict[str, Any]:
 
 
 def schema_for(model: type[BaseModel]) -> dict[str, Any]:
-    return inline_refs(model.model_json_schema())
+    """JSON schema for constrained output. All top-level fields are marked required.
+
+    With optional fields, small models under a JSON grammar often return the shortest valid object
+    (for example only ``agency``) and skip every list. Required fields make the model write each
+    field; it can still give an empty list or null.
+    """
+    schema = inline_refs(model.model_json_schema())
+    props = schema.get("properties")
+    if isinstance(props, dict) and props:
+        schema["required"] = list(props)
+    return schema
 
 
 _THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)

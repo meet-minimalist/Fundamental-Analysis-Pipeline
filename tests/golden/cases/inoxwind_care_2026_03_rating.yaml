@@ -1,0 +1,53 @@
+# Hand-checked labels: CARE Ratings press release on Inox Wind Ltd, 16 March 2026 (pages 1-3).
+case: inoxwind_care_2026_03_rating
+module: rating
+document:
+  pages_file: tests/fixtures/documents/inoxwind_care_2026_03_pages.json
+  company: Inox Wind Limited
+  doc_type: rating_rationale
+expected:
+  - key: agency
+    value: {name: CARE}
+    page: 1
+  - key: instrument_rating
+    value: {rating: "CARE A+", action: reaffirmed}
+    page: 1
+  - key: key_driver
+    value: {kind: strength, text: group}
+    page: 2
+  - key: key_driver
+    value: {kind: strength, text: operational and financial performance}
+    page: 2
+  - key: key_driver
+    value: {kind: strength, text: AMSC}
+    page: 2
+  - key: key_driver
+    value: {kind: strength, text: order book}
+    page: 2
+  - key: key_driver
+    value: {kind: strength, text: O&M}
+    page: 2
+  - key: key_driver
+    value: {kind: weakness, text: receivable}
+    page: 3
+  - key: key_driver
+    value: {kind: weakness, text: input}
+    page: 3
+  - key: key_driver
+    value: {kind: weakness, text: working capital}
+    page: 3
+  - key: sensitivity
+    value: {direction: upward, text: scale of operations}
+    page: 1
+  - key: sensitivity
+    value: {direction: downward, text: financial risk profile}
+    page: 1
+  - key: sensitivity
+    value: {direction: downward, text: 240 days}
+    page: 1
+  - key: sensitivity
+    value: {direction: downward, text: INOXGFL}
+    page: 2
+  - key: liquidity
+    value: {assessment: Adequate}
+    page: 3

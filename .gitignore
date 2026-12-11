@@ -36,3 +36,8 @@ web/dist/
 Thumbs.db
 .idea/
 .vscode/
+
+# Golden-set page texts of third-party documents: local only (the repo is public).
+# The answer keys in tests/golden/cases/*.yaml are committed.
+tests/fixtures/documents/*_pages.json
+!tests/fixtures/documents/gabriel_fy26_auditor_pages.json

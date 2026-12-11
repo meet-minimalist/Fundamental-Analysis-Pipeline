@@ -1,0 +1,23 @@
+# Hand-checked labels: Sansera Engineering Q2 FY27 earnings-call transcript.
+case: sansera_q2fy27_guidance
+module: guidance
+document:
+  pages_file: tests/fixtures/documents/sansera_q2fy27_transcript_pages.json
+  company: Sansera Engineering Limited
+  doc_type: transcript
+expected:
+  - key: capex
+    value: {target_text: "8,000 million"}
+    page: 6
+  - key: [plant_commissioning, capacity]
+    value: {period_text: "Q3 FY 2027"}
+    page: 5
+  - key: revenue
+    value: {target_text: "8,000 crores"}
+    page: 11
+  - key: other
+    value: {target_text: "35%"}
+    page: 11
+  - key: capex
+    value: {target_text: "15 crores"}
+    page: 13

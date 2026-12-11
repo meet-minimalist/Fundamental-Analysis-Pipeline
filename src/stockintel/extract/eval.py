@@ -33,14 +33,17 @@ from rapidfuzz import fuzz
 
 from stockintel.core.config import REPO_ROOT
 from stockintel.core.contracts import ExtractedFactRecord, SectionRecord
+from stockintel.core.logging import get_logger
 from stockintel.extract.base import ExtractionInput, ExtractionResult, get_extractor
 from stockintel.extract.evidence import normalize_text
 from stockintel.llm.base import LLM
 
+log = get_logger(__name__)
+
 
 @dataclass
 class ExpectedFact:
-    key: str
+    key: str | list[str]  # a list = any of these keys is correct (close categories, e.g. capacity / plant_commissioning)
     value: dict[str, Any] = field(default_factory=dict)
     page: int | None = None
     quote: str | None = None
@@ -127,7 +130,8 @@ def _value_match(expected: dict[str, Any], actual: dict[str, Any]) -> bool:
 
 
 def _fact_match(e: ExpectedFact, f: ExtractedFactRecord) -> bool:
-    if e.key != f.key or not _value_match(e.value, f.value):
+    keys = e.key if isinstance(e.key, list) else [e.key]
+    if f.key not in keys or not _value_match(e.value, f.value):
         return False
     if e.quote:
         return fuzz.partial_ratio(normalize_text(e.quote), normalize_text(f.evidence.quote)) >= 80
@@ -181,9 +185,21 @@ def summarize(metrics: Sequence[CaseMetrics]) -> dict[str, Any]:
     }
 
 
+def load_cases(golden_dir: Path | str) -> list[GoldenCase]:
+    """All cases under ``golden_dir``. A case whose page file is missing is skipped with a warning
+    (third-party page texts are kept only locally, not in the public repository)."""
+    out = []
+    for p in sorted(Path(golden_dir).rglob("*.yaml")):
+        try:
+            out.append(load_case(p))
+        except FileNotFoundError as exc:
+            log.warning("Golden case %s skipped: %s", p.name, exc)
+    return out
+
+
 def run_golden(golden_dir: Path | str, llm: LLM | None = None, *, module: str | None = None) -> dict[str, Any]:
     """Run every case in ``golden_dir`` (``*.yaml``, recursive) and return per-case and total metrics."""
-    cases = [load_case(p) for p in sorted(Path(golden_dir).rglob("*.yaml"))]
+    cases = load_cases(golden_dir)
     if module:
         cases = [c for c in cases if c.module == module]
     metrics = []

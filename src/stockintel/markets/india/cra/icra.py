@@ -49,7 +49,7 @@ def parse_search_page(html: bytes | str) -> list[RatingActionRecord]:
                     company_name=name, agency="ICRA", rating=parsed.rating, outlook=parsed.outlook,
                     watch=parsed.watch, action=parsed.action, action_date=d,
                     issuer_not_cooperating=parsed.issuer_not_cooperating,
-                    rationale_url=f"{BASE}/Rationale/ShowRationaleReport?Id={rid}",
+                    rationale_url=f"{BASE}/Rating/ShowRationalReportFilePdfViewer/{rid}",  # the PDF (the HTML page is only a viewer)
                     instrument=tds[1].get_text(" ", strip=True) or None,
                     source_ref=f"icra:{rid}",
                 )

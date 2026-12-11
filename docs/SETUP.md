@@ -55,3 +55,25 @@ powercfg /change hibernate-timeout-ac 0
 ```
 - Keep the laptop on the charger. In Settings > System > Power, set "When I close the lid" to
   "Do nothing" if the lid stays closed.
+
+## Local LLM (Ollama)
+
+- Models are stored on D: in `D:\ollama\models` (user variable `OLLAMA_MODELS`).
+- The Ollama tray app has its own "Model location" setting, and it wins over the variable.
+  Open Ollama > Settings and set "Model location" to `D:\ollama\models`. Otherwise the app
+  looks in `C:\Users\<you>\.ollama\models` and lists no models.
+- Without the app: `ollama serve` in a terminal where `OLLAMA_MODELS` is set.
+- Models: see `config/llm.yaml`. Before a model or prompt change, compare on the golden set:
+
+```powershell
+.venv\Scripts\python scripts\compare_models.py qwen3:4b <other-model> --out data\runs\model_eval
+```
+
+- 4 GB VRAM: a 4B model at 16k context runs partly on the GPU. Close the browser and other
+  large programs before long LLM runs; Windows needs free RAM to give memory to the GPU.
+
+## Database after a power cut
+
+After an unclean stop, the embedded PostgreSQL must do crash recovery. `core/db.py` does this
+by itself before the normal start (log in `data/pglog/recovery.log`), because the normal start
+hangs on Windows ("could not open file ./log: sharing violation").

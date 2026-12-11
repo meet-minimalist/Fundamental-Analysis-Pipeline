@@ -183,3 +183,13 @@ def test_prompt_version_is_stable_and_changes_with_text():
 
     with pytest.raises(UndefinedError):
         a.render()  # StrictUndefined
+
+
+def test_schema_for_marks_top_level_fields_required():
+    from pydantic import BaseModel, Field
+
+    class Out(BaseModel):
+        agency: str | None = None
+        items: list[int] = Field(default_factory=list)
+
+    assert schema_for(Out)["required"] == ["agency", "items"]

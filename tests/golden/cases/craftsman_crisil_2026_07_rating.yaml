@@ -1,0 +1,24 @@
+# Hand-checked labels: CRISIL credit bulletin on Craftsman Automation Ltd, 28 July 2026.
+# Only a facility table; no drivers, sensitivities or liquidity in this document (a model must not invent them).
+case: craftsman_crisil_2026_07_rating
+module: rating
+document:
+  pages_file: tests/fixtures/documents/craftsman_crisil_2026_07_pages.json
+  company: Craftsman Automation Limited
+  doc_type: rating_rationale
+expected:
+  - key: agency
+    value: {name: Crisil}
+    page: 1
+  - key: instrument_rating
+    value: {instrument: Long Term Loan, rating: "Crisil AA-/Positive"}
+    page: 1
+  - key: instrument_rating
+    value: {instrument: Non-Fund Based, rating: "Crisil A1+"}
+    page: 1
+  - key: instrument_rating
+    value: {instrument: Proposed Long Term, rating: "Crisil AA-/Positive"}
+    page: 1
+  - key: instrument_rating
+    value: {instrument: Working Capital Demand Loan, rating: "Crisil AA-/Positive"}
+    page: 1

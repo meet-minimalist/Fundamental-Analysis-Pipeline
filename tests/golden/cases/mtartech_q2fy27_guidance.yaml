@@ -1,0 +1,30 @@
+# Hand-checked labels: MTAR Technologies Q2 FY27 earnings-call transcript (30 Oct 2026).
+# Only clear management targets with a number or a date. Analyst questions are not guidance.
+case: mtartech_q2fy27_guidance
+module: guidance
+document:
+  pages_file: tests/fixtures/documents/mtartech_q2fy27_transcript_pages.json
+  company: MTAR Technologies Limited
+  doc_type: transcript
+expected:
+  - key: revenue_growth
+    value: {target_text: "80%"}
+    page: 9
+  - key: ebitda_margin
+    value: {target_text: "24%"}
+    page: 9
+  - key: capex
+    value: {target_text: "500"}
+    page: 11
+  - key: [capacity, plant_commissioning]
+    value: {period_text: "June"}
+    page: 8
+  - key: other
+    value: {target_text: "100 days"}
+    page: 7
+  - key: other
+    value: {target_text: "23%"}
+    page: 7
+  - key: other
+    value: {target_text: "150"}
+    page: 11

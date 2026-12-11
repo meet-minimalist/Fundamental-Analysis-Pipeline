@@ -175,6 +175,7 @@ def test_icra():
     names = {r.company_name for r in recs}
     assert "Inalfa Gabriel Sunroof Systems Pvt. Ltd." in names
     r = next(r for r in recs if r.source_ref == "icra:143507")
+    assert r.rationale_url == "https://www.icra.in/Rating/ShowRationalReportFilePdfViewer/143507"  # the PDF, not the viewer page
     assert r.action == "reaffirmed" and r.action_date == date(2026, 6, 9)
     inc = next(r for r in recs if r.source_ref == "icra:144951")
     assert inc.issuer_not_cooperating

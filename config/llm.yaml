@@ -52,4 +52,4 @@ tone:
 
 limits:
   llm_concurrency: 1          # one job at a time on the GPU
-  max_section_tokens: 12000   # longer sections are split
+  max_section_tokens: 6000    # longer text is split; 4 GB VRAM: long windows are slow and time out

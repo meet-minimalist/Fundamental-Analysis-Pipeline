@@ -10,7 +10,10 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import subprocess
+import sys
 from collections.abc import Iterator
+from pathlib import Path
 
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
@@ -24,11 +27,63 @@ EMBEDDED = "embedded"
 DB_NAME = "stockintel"
 
 
+def _pg_bin(name: str) -> Path:
+    import pgserver
+
+    exe = name + (".exe" if sys.platform == "win32" else "")
+    return Path(pgserver.__file__).parent / "pginstall" / "bin" / exe
+
+
+def _postmaster_alive(pgdata: Path) -> bool:
+    pid_file = pgdata / "postmaster.pid"
+    if not pid_file.exists():
+        return False
+    try:
+        import psutil
+
+        return psutil.pid_exists(int(pid_file.read_text().splitlines()[0]))
+    except (ValueError, IndexError, OSError):
+        return False
+
+
+def recover_embedded(pgdata: Path) -> bool:
+    """Finish crash recovery after a power cut or forced restart. Returns True when it ran.
+
+    pgserver writes the server log to ``pgdata/log``. After an unclean stop, PostgreSQL checks every
+    file in the data folder, and on Windows the open log file blocks it ("sharing violation"), so the
+    start hangs. Here the server starts once with the log outside the data folder, finishes the
+    recovery, and stops cleanly. Then pgserver can start it as usual.
+    """
+    if not (pgdata / "PG_VERSION").exists() or _postmaster_alive(pgdata):
+        return False
+    try:
+        out = subprocess.run([str(_pg_bin("pg_controldata")), "-D", str(pgdata)], capture_output=True,
+                             text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError) as exc:
+        log.warning("pg_controldata failed: %s", exc)
+        return False
+    state = next((ln.split(":", 1)[1].strip() for ln in out.splitlines() if "cluster state" in ln), "")
+    if state in ("", "shut down", "shut down in recovery"):
+        return False
+    logdir = pgdata.parent / "pglog"
+    logdir.mkdir(exist_ok=True)
+    log.warning("Database was not shut down cleanly (state: %s); running recovery", state)
+    ctl = str(_pg_bin("pg_ctl"))
+    subprocess.run([ctl, "-D", str(pgdata), "-w", "-t", "600", "-o", "-c listen_addresses=''",  # no connections during recovery
+                    "-l", str(logdir / "recovery.log"), "start"], check=False, timeout=660,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run([ctl, "-D", str(pgdata), "-w", "-t", "300", "stop", "-m", "fast"], check=False, timeout=360,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    log.info("Database recovery finished")
+    return True
+
+
 def _embedded_server():
     import pgserver  # dev/pilot dependency
 
     pgdata = get_settings().data_root / "pgdata"
     pgdata.mkdir(parents=True, exist_ok=True)
+    recover_embedded(pgdata)
     return pgserver.get_server(str(pgdata), cleanup_mode=None)
 
 
