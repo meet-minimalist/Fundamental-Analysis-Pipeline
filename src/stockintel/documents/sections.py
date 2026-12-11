@@ -1023,7 +1023,7 @@ def split_sections(document: ParsedDocument | Sequence[str]) -> list[SectionReco
     # 4. missing notes: the page after the last statement of a basis
     have_notes = {ev.basis for ev, _, _ in ranges if ev.base == SectionType.NOTES}
     for basis in {ev.basis for ev, _, _ in ranges if ev.base in STATEMENTS} - have_notes:
-        last = max((ev, a, b) for ev, a, b in ranges if ev.base in STATEMENTS and ev.basis == basis)
+        last = max(((ev, a, b) for ev, a, b in ranges if ev.base in STATEMENTS and ev.basis == basis), key=lambda t: (t[2], t[1]))
         ev0, _, b0 = last
         p = ctx.page(b0 + 1)
         if p is not None and re.search(r"corporate information|reporting entity|accounting polic|general information", p.low):

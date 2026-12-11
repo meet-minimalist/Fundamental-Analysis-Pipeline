@@ -26,6 +26,8 @@ _SUBCOMMANDS = {
     "risk": "stockintel.markets.india.risk_cli",
     "xbrl": "stockintel.xbrl.cli",
     "analytics": "stockintel.analytics.cli",
+    "business": "stockintel.analytics.business_cli",
+    "management": "stockintel.analytics.management_cli",
     "docs": "stockintel.documents.cli",
     "llm": "stockintel.llm.cli",
     "extract": "stockintel.extract.cli",

@@ -1,0 +1,49 @@
+# Minimal SearXNG settings for StockIntel (local use only).
+# Mounted at /etc/searxng by docker-compose.yml (service "searxng", published on 127.0.0.1:8888).
+# SearXNG merges this file with its defaults (use_default_settings: true).
+
+use_default_settings: true
+
+general:
+  instance_name: "StockIntel local search"
+  debug: false
+  enable_metrics: false
+
+server:
+  # Change this value (any long random text) before the first start:
+  #   python -c "import secrets; print(secrets.token_hex(32))"
+  secret_key: "change-me-to-a-long-random-string"
+  bind_address: "0.0.0.0"        # inside the container; the host port is bound to 127.0.0.1 only
+  port: 8080
+  limiter: false                 # local, single user: no rate limiter / no redis needed
+  public_instance: false
+  image_proxy: false
+  method: "GET"
+
+search:
+  safe_search: 0
+  autocomplete: ""
+  default_lang: "en"
+  formats:                       # "json" is required by stockintel.thirdparty.searxng
+    - html
+    - json
+
+ui:
+  static_use_hash: true
+
+outgoing:
+  request_timeout: 6.0
+  max_request_timeout: 12.0
+  pool_connections: 20
+  pool_maxsize: 10
+
+# A few general web engines are enough for PDF discovery. Others stay at their defaults.
+engines:
+  - name: duckduckgo
+    disabled: false
+  - name: bing
+    disabled: false
+  - name: brave
+    disabled: false
+  - name: qwant
+    disabled: true

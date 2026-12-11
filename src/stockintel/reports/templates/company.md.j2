@@ -1,0 +1,308 @@
+{%- set c = pack.company -%}
+{%- set s = pack.scores or {} -%}
+{%- set p = pack.price or {} -%}
+# {{ c.name }} ({{ c.symbol or c.isin }})
+
+ISIN {{ c.isin }} | {{ c.industry_basic or c.industry or c.sector or "industry n/a" }} | Tier {{ c.tier }}{% if c.watchlist %} | Watchlist{% endif %} | Report date {{ pack.as_of }}
+
+## 1. Snapshot
+
+| Item | Value |
+|---|---|
+| Total score (0-100) | {{ s.total | num(1) }}{% if s.total_coverage is number %} (data coverage {{ s.total_coverage | pct100 }}%){% endif %} |
+| Score date | {{ s.as_of or "n/a" }} |
+| Tier | {{ c.tier }} |
+| Price (INR) | {{ p.close | num(2) }}{% if p.date %} on {{ p.date }} ({{ p.exchange }}){% endif %} |
+| 52-week range (INR) | {{ p.low_52w | num(2) }} - {{ p.high_52w | num(2) }}{% if p.days and p.days < 200 %} (only {{ p.days }} trading days stored){% endif %} |
+{%- for key in ["market_cap", "pe_ttm", "pb", "ev_ebitda", "fcf_yield"] %}
+{%- if pack.valuation[key] is defined %}
+| {{ key | label }} | {{ pack.valuation[key] | metric }} |
+{%- endif %}
+{%- endfor %}
+| Open flags | {{ pack.flags.counts.exclude or 0 }} exclude, {{ pack.flags.counts.warning or 0 }} warning, {{ pack.flags.counts.info or 0 }} info |
+
+{% if s.pillars %}
+| Pillar | Score | Weight | Coverage |
+|---|---|---|---|
+{%- for name, pl in s.pillars.items() %}
+| {{ name | label }} | {{ pl.value | num(1) }} | {{ pl.weight | pct100 }}% | {{ pl.coverage | pct100 }}% |
+{%- endfor %}
+{% else %}
+Scores are not computed yet.
+{% endif %}
+
+## 2. Summary
+
+{{ narrative("summary") }}
+
+**Strengths (component percentile 75 or more inside the peer group)**
+{% for x in strengths %}
+- {{ x.pillar | label }} / {{ x.name | label }}: value {{ x.value | num(2) }}, score {{ x.score | num(0) }} ({{ x.peer_level or "peers" }}, n={{ x.peer_n }})
+{%- else %}
+- None found with the current data.
+{%- endfor %}
+
+**Risks**
+{% for f in pack.flags.open if f.severity != "info" %}
+- [{{ f.severity | upper }}] {{ f.title }}: {{ f.summary }} {{ f.src | src }}
+{%- endfor %}
+{%- for x in weaknesses %}
+- Weak {{ x.name | label }} ({{ x.pillar | label }}): value {{ x.value | num(2) }}, score {{ x.score | num(0) }}
+{%- endfor %}
+{%- if not weaknesses and not pack.flags.open %}
+- No open flag and no weak component with the current data.
+{%- endif %}
+
+**What changed since the previous report**{% if pack.previous_as_of %} ({{ pack.previous_as_of }}){% endif %}
+{% for ch in pack.changes %}
+- {{ ch | change }}
+{%- else %}
+- {% if pack.previous_as_of %}No material change.{% else %}First report for this company.{% endif %}
+{%- endfor %}
+
+## 3. Business and growth
+
+{{ narrative("business") }}
+{{ facts_block("business_profile", "Business profile") }}
+{%- set seg = (pack.financials or {}).segments or {} %}
+{% if seg.revenue %}
+**Segment revenue ({{ seg.period_type }} ended {{ seg.period_end }}, INR crore)**
+
+| Segment | Revenue |
+|---|---|
+{%- for name, v in seg.revenue.items() %}
+| {{ name }} | {{ v | cr }} |
+{%- endfor %}
+{% endif %}
+{% if pack.growth %}
+**Growth**
+
+| Metric | Value | Period | Peer percentile |
+|---|---|---|---|
+{%- for k, v in pack.growth.items() %}
+| {{ k | label }} | {{ v | metric }} | {{ v.period_type }} {{ v.period_end }} | {{ v.peer_percentile | num(0) }} |
+{%- endfor %}
+{% else %}
+Growth metrics are not available.
+{% endif %}
+
+## 4. Management
+
+{{ narrative("management") }}
+{%- set mg = pack.management or {} %}
+{% if mg.metrics %}
+| Measure | Value | Period |
+|---|---|---|
+{%- for k, v in mg.metrics.items() %}
+| {{ k | label }} | {{ v | metric }} | {{ v.period_end }} |
+{%- endfor %}
+{% endif %}
+**Say-do ledger (guidance)**
+{% if mg.guidance %}
+Status count: {% for k, v in mg.guidance_counts.items() %}{{ k }} {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}
+
+| Made on | Metric | Target | Due | Status | Source |
+|---|---|---|---|---|---|
+{%- for g in mg.guidance[:15] %}
+| {{ g.made_on or "" }} | {{ g.metric | label }} | {{ g.target | cell(80) }} | {{ g.due or "" }} | {{ g.status }} | {{ g.src | src }} |
+{%- endfor %}
+{% else %}
+No guidance extracted yet (earnings-call transcripts are not processed).
+{% endif %}
+{{ facts_block("management_tone", "Tone") }}
+{{ facts_block("transparency", "Transparency") }}
+
+## 5. People and governance
+
+{% if mg.people %}
+| Name | Role | Category | Since | Until | Source |
+|---|---|---|---|---|---|
+{%- for x in mg.people[:25] %}
+| {{ x.name }} | {{ x.role | label }} | {{ x.category or "" }} | {{ x.start or "" }} | {{ x.end or "" }}{% if x.end_reason %} ({{ x.end_reason | cell(40) }}){% endif %} | {{ x.src | src }} |
+{%- endfor %}
+{% else %}
+No director / KMP data yet.
+{% endif %}
+{{ facts_block("people", "Director and KMP profiles") }}
+{{ facts_block("remuneration", "Remuneration") }}
+{% if pack.audit %}
+**Audit**
+
+{% for f in pack.audit[:10] %}
+- {{ f.key | label }}: {{ f.value | factvalue }} {{ f.src | src }}
+{%- endfor %}
+{% endif %}
+
+## 6. Regulatory, ratings, flags
+
+**Open flags**
+{% for f in pack.flags.open %}
+- [{{ f.severity | upper }}] {{ f.title }} - {{ f.summary }} (since {{ f.first_seen }}) {{ f.src | src }}
+{%- else %}
+- No open flags.
+{%- endfor %}
+{% if pack.flags.closed_recent %}
+
+**Closed flags**
+{% for f in pack.flags.closed_recent %}
+- {{ f.title }} (open {{ f.first_seen }} - {{ f.last_seen }})
+{%- endfor %}
+{% endif %}
+
+**Credit ratings**
+{% if pack.ratings %}
+| Date | Agency | Rating | Outlook | Action | Source |
+|---|---|---|---|---|---|
+{%- for r in pack.ratings[:12] %}
+| {{ r.date }} | {{ r.agency }} | {{ r.rating or "" }}{% if r.issuer_not_cooperating %} (INC){% endif %} | {{ r.outlook or r.watch or "" }} | {{ r.action }} | {{ r.src | src }} |
+{%- endfor %}
+{% else %}
+No rating actions found.
+{% endif %}
+{%- set rg = pack.regulatory or {} %}
+
+**Regulatory actions and surveillance**
+{% for a in (rg.actions or [])[:10] %}
+- {{ a.date or "" }} {{ a.regulator }} {{ a.type }}: {{ a.title | cell(160) }}{% if a.match_status != "confirmed" %} (match: {{ a.match_status }}){% endif %} {{ a.src | src }}
+{%- else %}
+- No regulatory actions found.
+{%- endfor %}
+{%- if rg.fines_count %}
+- Exchange fines: {{ rg.fines_count }} item(s), total INR {{ rg.fines_total_inr | num(0) }}.
+{%- endif %}
+{%- for x in rg.surveillance or [] %}
+- Surveillance: {{ x.exchange }} {{ x.measure }}{% if x.stage %} stage {{ x.stage }}{% endif %} (list of {{ x.as_of }})
+{%- endfor %}
+
+## 7. M&A and capital allocation
+
+{{ facts_block("mna", "M&A") }}
+{{ facts_block("capital_allocation", "Capital allocation") }}
+{{ facts_block("capex", "Capex plans") }}
+{%- set cam = (pack.business or {}).capital_allocation_metrics or {} %}
+{% if cam %}
+| Metric | Value | Period |
+|---|---|---|
+{%- for k, v in cam.items() %}
+| {{ k | label }} | {{ v | metric }} | {{ v.period_end }} |
+{%- endfor %}
+{% endif %}
+{%- set yrs = (pack.financials or {}).years or {} %}
+{% if yrs.rows and (yrs.rows.capex or yrs.rows.fcf) %}
+| Fiscal year end | {% for d in yrs.periods %}{{ d }} | {% endfor %}
+|---|{% for d in yrs.periods %}---|{% endfor %}
+{%- for item in ["cash_from_operations", "capex", "fcf"] if yrs.rows[item] is defined %}
+| {{ item | label }} (INR cr) | {% for v in yrs.rows[item] %}{{ v | cr }} | {% endfor %}
+{%- endfor %}
+{% endif %}
+
+## 8. Supply chain and customers
+
+{{ facts_block("supply_chain", "Supply chain") }}
+{{ facts_block("customers", "Customers") }}
+{%- set bm = (pack.business or {}).metrics or {} %}
+{%- if bm.customer_concentration is defined %}
+- Customer concentration: {{ bm.customer_concentration | metric }} ({{ bm.customer_concentration.period_end }})
+{%- endif %}
+
+## 9. Order book
+
+{{ facts_block("order_book", "Order book") }}
+{%- if bm.order_book_to_revenue is defined %}
+- Order book / revenue: {{ bm.order_book_to_revenue | metric }} ({{ bm.order_book_to_revenue.period_end }})
+{%- endif %}
+
+## 10. Financials vs peers
+
+{{ narrative("financials") }}
+{%- set fin = pack.financials or {} %}
+{% if fin.quarters and fin.quarters.periods %}
+**Last {{ fin.quarters.periods | length }} quarters ({{ fin.basis }}, INR crore; EPS in INR; margin in %)**
+
+| Item | {% for d in fin.quarters.periods %}{{ d }} | {% endfor %}
+|---|{% for d in fin.quarters.periods %}---|{% endfor %}
+{%- for item, vals in fin.quarters.rows.items() %}
+| {{ item | label }} | {% for v in vals %}{% if item.startswith("eps") or item.endswith("_pct") %}{{ v | num(2) }}{% else %}{{ v | cr }}{% endif %} | {% endfor %}
+{%- endfor %}
+{% else %}
+Quarterly financials are not available yet.
+{% endif %}
+{% if yrs.periods %}
+**Fiscal years ({{ fin.basis }}, INR crore)**
+
+| Item | {% for d in yrs.periods %}{{ d }} | {% endfor %}
+|---|{% for d in yrs.periods %}---|{% endfor %}
+{%- for item, vals in yrs.rows.items() %}
+| {{ item | label }} | {% for v in vals %}{% if item.startswith("eps") %}{{ v | num(2) }}{% else %}{{ v | cr }}{% endif %} | {% endfor %}
+{%- endfor %}
+{% endif %}
+{% if pack.financials_src %}Sources: {{ pack.financials_src | src }}{% endif %}
+
+**Key ratios and peer percentiles**
+
+| Metric | Value | Period | Peer percentile | Peer group |
+|---|---|---|---|---|
+{%- for k in key_metrics if pack.metrics[k] is defined %}
+{%- set v = pack.metrics[k] %}
+| {{ k | label }} | {{ v | metric }} | {{ v.period_type }} {{ v.period_end }} | {{ v.peer_percentile | num(0) }} | {{ v.peer_group or "" }}{% if v.peer_n %} (n={{ v.peer_n }}){% endif %} |
+{%- endfor %}
+
+## 11. Market position
+
+{{ facts_block("market_position", "Market position") }}
+{%- for key in ["market_share_listed_peers", "market_share_change_4q"] if bm[key] is defined %}
+- {{ key | label }}: {{ bm[key] | metric }} ({{ bm[key].period_end }})
+{%- endfor %}
+
+## 12. Valuation
+
+{{ narrative("valuation") }}
+{% if pack.valuation %}
+| Metric | Value | Date | Peer percentile |
+|---|---|---|---|
+{%- for k, v in pack.valuation.items() %}
+| {{ k | label }} | {{ v | metric }} | {{ v.period_end }} | {{ v.peer_percentile | num(0) }} |
+{%- endfor %}
+{% else %}
+Valuation metrics are not available.
+{% endif %}
+{%- if s.pillars and s.pillars.valuation %}
+Valuation pillar score: {{ s.pillars.valuation.value | num(1) }}.
+{%- endif %}
+
+## 13. Third-party views
+
+{{ narrative("third_party") }}
+{% for t in pack.third_party %}
+- {{ t.published_on or "" }} {{ t.publisher or "Unknown publisher" }} ({{ t.type }}): {{ t.title | cell(120) }}{% if t.rating %}; rating {{ t.rating }}{% endif %}{% if t.target_price %}; target price INR {{ t.target_price | num(0) }}{% endif %}. {{ t.summary | cell(300) }} {{ t.src | src }}
+{%- else %}
+No third-party reports found.
+{%- endfor %}
+
+## Recent events
+
+{% for e in pack.events[:15] %}
+- {{ e.date }}: {{ e.subject | cell(160) }} ({{ e.tags | join(", ") }}) {{ e.src | src }}
+{%- else %}
+- No important announcements in the last 120 days.
+{%- endfor %}
+
+## Data gaps
+
+{% for g in pack.data_gaps %}
+- {{ g }}
+{%- else %}
+- None.
+{%- endfor %}
+
+## 14. Sources
+
+{% for x in pack.sources %}
+- [{{ x.id }}] {{ x.label | cell(160) }}{% if x.url %} - {{ x.url }}{% endif %}{% if x.document_id %} (document {{ x.document_id }}{% if x.page %}, page {{ x.page }}{% endif %}){% endif %}
+{%- else %}
+- No document sources.
+{%- endfor %}
+
+---
+
+{{ disclaimer }}

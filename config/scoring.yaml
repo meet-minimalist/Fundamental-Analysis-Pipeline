@@ -57,5 +57,16 @@ pillars:
 # "Worth investment" list
 shortlist:
   min_total_score: 65
+  min_coverage: 0.5          # share of score weight backed by data
   exclude_if_flag_severity: [exclude]
   max_size: 25
+
+# Management credibility ledger (analytics/guidance_ledger.py; code defaults are the same)
+management:
+  ledger:
+    pct_point_tolerance: 2.0    # margin targets: met within 2 percentage points
+    relative_tolerance: 0.10    # value targets: met within 10%
+    results_lag_days: 75        # results of the due period arrive within this time
+    assumed_due_quarters: 4     # guidance without a period is due in 4 quarters
+    trend_quarters: 8
+    max_text_checks: 4          # LLM checks of text targets per run

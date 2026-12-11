@@ -1,0 +1,165 @@
+{
+ "source": "NSE corporate announcements (live, Dec 2026), tags from announcement_rules",
+ "rows": [
+  {
+   "exchange": "NSE",
+   "exchange_ref": "106608441",
+   "symbol": "AFCONS",
+   "category": "Bagging/Receiving of orders/contracts",
+   "subcategory": null,
+   "subject": "Afcons Infrastructure Limited has informed the Exchange about Bagging/Receiving of orders/contracts.",
+   "body": null,
+   "announced_at": "2026-05-04T12:30:42+00:00",
+   "classified_tags": [
+    "order_win"
+   ]
+  },
+  {
+   "exchange": "NSE",
+   "exchange_ref": "106658828",
+   "symbol": "AFCONS",
+   "category": "Bagging/Receiving of orders/contracts",
+   "subcategory": null,
+   "subject": "Afcons Infrastructure Limited has informed the Exchange about Bagging/Receiving of orders/contracts. Afcons awarded landmark Breakwater Project for Vadhvan Port. The project award value is Rs 5301 crores",
+   "body": null,
+   "announced_at": "2026-06-09T12:07:17+00:00",
+   "classified_tags": [
+    "order_win"
+   ]
+  },
+  {
+   "exchange": "NSE",
+   "exchange_ref": "106720151",
+   "symbol": "AFCONS",
+   "category": "Bagging/Receiving of orders/contracts",
+   "subcategory": null,
+   "subject": "Afcons Infrastructure Limited has informed the Exchange about the press release with respect to new order of Rs. 900 cr secured by the Company. The order mentioned in the enclosed press release have been received in the normal course of business.",
+   "body": null,
+   "announced_at": "2026-07-31T15:27:46+00:00",
+   "classified_tags": [
+    "order_win",
+    "press_release"
+   ]
+  },
+  {
+   "exchange": "NSE",
+   "exchange_ref": "106728491",
+   "symbol": "AFCONS",
+   "category": "Bagging/Receiving of orders/contracts",
+   "subcategory": null,
+   "subject": "Afcons Infrastructure Limited has informed the Exchange about Bagging/Receiving of orders/contracts in the form of Press Release titled Afcons receives LoA for &#8377;1,918-cr desalinated water tunnel project in Mumbai\"",
+   "body": null,
+   "announced_at": "2026-08-06T09:10:27+00:00",
+   "classified_tags": [
+    "order_win",
+    "press_release"
+   ]
+  },
+  {
+   "exchange": "NSE",
+   "exchange_ref": "106835037",
+   "symbol": "AFCONS",
+   "category": "Bagging/Receiving of orders/contracts",
+   "subcategory": null,
+   "subject": "Afcons Infrastructure Limited has informed the Exchange about copy of Press Release titled Afcons to build connecting Expressway for Jewar Airport & Underground Lucknow Metro Secures EPC orders worth &#8377;3,469 crores",
+   "body": null,
+   "announced_at": "2026-10-29T13:14:00+00:00",
+   "classified_tags": [
+    "order_win",
+    "press_release"
+   ]
+  },
+  {
+   "exchange": "NSE",
+   "exchange_ref": "106157946",
+   "symbol": "CANFINHOME",
+   "category": "Awarding of order(s)/contract(s)",
+   "subcategory": null,
+   "subject": "Can Fin Homes Limited has informed the Exchange about Awarding of order(s)/contract(s)",
+   "body": null,
+   "announced_at": "2025-02-21T05:59:39+00:00",
+   "classified_tags": [
+    "order_win"
+   ]
+  },
+  {
+   "exchange": "NSE",
+   "exchange_ref": "106471268",
+   "symbol": "CLEAN",
+   "category": "General Updates",
+   "subcategory": null,
+   "subject": "Commencement of commercial production of Hydroquinone (HQ) and Catechol by Clean Fino-Chem Limited, Wholly Owned Subsidiary of the Company.",
+   "body": null,
+   "announced_at": "2025-12-18T06:47:52+00:00",
+   "classified_tags": [
+    "capacity_expansion"
+   ]
+  },
+  {
+   "exchange": "NSE",
+   "exchange_ref": "106546364",
+   "symbol": "KIRLOSBROS",
+   "category": "Bagging/Receiving of orders/contracts",
+   "subcategory": null,
+   "subject": "Kirloskar Brothers Limited has informed the Exchange about Bagging/Receiving of orders/contracts",
+   "body": null,
+   "announced_at": "2026-02-27T05:46:46+00:00",
+   "classified_tags": [
+    "order_win"
+   ]
+  },
+  {
+   "exchange": "NSE",
+   "exchange_ref": "106697113",
+   "symbol": "KIRLOSBROS",
+   "category": "Bagging/Receiving of orders/contracts",
+   "subcategory": null,
+   "subject": "Kirloskar Brothers Limited has informed the Exchange about Bagging/Receiving of orders/contracts",
+   "body": null,
+   "announced_at": "2026-07-14T10:31:40+00:00",
+   "classified_tags": [
+    "order_win"
+   ]
+  },
+  {
+   "exchange": "NSE",
+   "exchange_ref": "106867367",
+   "symbol": "KIRLOSBROS",
+   "category": "Updates",
+   "subcategory": null,
+   "subject": "Kirloskar Brothers Limited has informed the Exchange regarding Media Release - Kirloskar Brothers Limited and its JV company, Kirloskar Ebara Pumps Limited, secures landmark order for Africa s Largest Refinery, Dangote Petroleum Refinery & Petrochemicals'.",
+   "body": null,
+   "announced_at": "2026-11-20T09:32:06+00:00",
+   "classified_tags": [
+    "order_win",
+    "press_release"
+   ]
+  },
+  {
+   "exchange": "NSE",
+   "exchange_ref": "106471734",
+   "symbol": "TDPOWERSYS",
+   "category": "Commencement of commercial production/operations",
+   "subcategory": null,
+   "subject": "TD Power Systems Limited has informed the Exchange about Commencement of commercial production/operations",
+   "body": null,
+   "announced_at": "2025-12-18T16:50:50+00:00",
+   "classified_tags": [
+    "capacity_expansion"
+   ]
+  },
+  {
+   "exchange": "NSE",
+   "exchange_ref": "106804468",
+   "symbol": "TDPOWERSYS",
+   "category": "Bagging/Receiving of orders/contracts",
+   "subcategory": null,
+   "subject": "TD Power Systems Limited has informed the Exchange about Bagging/Receiving of orders/contracts",
+   "body": null,
+   "announced_at": "2026-10-01T06:10:51+00:00",
+   "classified_tags": [
+    "order_win"
+   ]
+  }
+ ]
+}

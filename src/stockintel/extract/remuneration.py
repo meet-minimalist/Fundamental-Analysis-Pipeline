@@ -1,0 +1,119 @@
+"""Remuneration of directors and KMP from the annual report (module 6, "pay vs profit").
+
+Pages: the directors' report annexure with the Rule 5 (Companies (Appointment and
+Remuneration of Managerial Personnel) Rules) disclosure, the corporate governance report
+(remuneration of directors) and the MGT-9 / extract tables.
+
+The LLM copies amounts as text with the unit of the table ("Rs. in lakhs"); code converts them
+(``parse_amount_inr``). Fact key ``kmp_remuneration`` (module ``remuneration``), value:
+``name``, ``designation``, ``amount_text``, ``unit_text``, ``amount_inr`` (code), ``ratio_to_median``
+(code), ``increase_pct`` (code), ``is_promoter``.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from stockintel.extract.base import ExtractionInput, Extractor, FactDraft, TextWindow, register_extractor
+from stockintel.llm.prompts import EVIDENCE_RULES, PromptTemplate, register
+from stockintel.llm.schemas import EvidenceItem
+
+MODULE = "remuneration"
+
+
+class PayItem(EvidenceItem):
+    name: str
+    designation: str | None = None
+    amount_text: str | None = Field(default=None, description="Total remuneration for the year, as written.")
+    unit_text: str | None = Field(default=None, description="Unit of the amount as written, e.g. 'Rs. in Lakhs'.")
+    ratio_to_median_text: str | None = Field(default=None, description="Ratio to median employee pay, as written.")
+    increase_text: str | None = Field(default=None, description="Percentage increase in the year, as written.")
+    is_promoter: bool | None = None
+
+
+class PayOutput(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    items: list[PayItem] = Field(default_factory=list)
+
+
+PAY_PROMPT = register(
+    PromptTemplate(
+        name="kmp_remuneration",
+        description="Remuneration of directors and KMP (amount, unit, ratio to median, increase).",
+        system=(
+            "You read the remuneration disclosures in the annual report of an Indian listed company (Rule 5 of the "
+            "Managerial Remuneration Rules, the corporate governance report, remuneration tables).\n"
+            "For each executive director and key managerial person (MD, whole-time director, CEO, CFO, company "
+            "secretary) return: name, designation, the TOTAL remuneration for the year as written, the unit of the "
+            "table as written (for example 'Rs. in Lakhs' or '₹ in crore'), the ratio to the median remuneration of "
+            "employees as written, the percentage increase as written, and is_promoter when the text says the person "
+            "is a promoter.\nSitting fees of independent directors are not needed.\n\n" + EVIDENCE_RULES
+        ),
+        user="Company: {{ company }}\nSection: {{ section }}\n\n{{ text }}",
+    )
+)
+
+
+@register_extractor
+class RemunerationExtractor(Extractor):
+    module = MODULE
+    doc_types = ("annual_report",)
+    section_types = ("directors_report", "corporate_governance")
+    page_filters = {
+        "directors_report": r"median remuneration|ratio of the remuneration|remuneration of (each )?director",
+        "corporate_governance": r"remuneration (paid|of directors)|sitting fees|salary",
+    }
+    output_schema = PayOutput
+    prompt = PAY_PROMPT
+
+    def items(self, output: Any, window: TextWindow, inp: ExtractionInput) -> list[FactDraft]:
+        out: PayOutput = output
+        drafts = []
+        for it in out.items:
+            raw = it.model_dump(exclude={"evidence"})
+            value = {k: v for k, v in raw.items() if v not in (None, "")}
+            amount = parse_amount_inr(it.amount_text, it.unit_text)
+            if amount is not None and _number_in(it.amount_text, it.evidence.quote):
+                value["amount_inr"] = amount
+            ratio = parse_number(it.ratio_to_median_text)
+            if ratio is not None:
+                value["ratio_to_median"] = ratio
+            inc = parse_number(it.increase_text)
+            if inc is not None:
+                value["increase_pct"] = inc
+            drafts.append(FactDraft("kmp_remuneration", value, it.evidence))
+        return drafts
+
+
+_UNIT = (
+    (re.compile(r"\bcr(ore)?s?\b", re.I), 1e7),
+    (re.compile(r"\blakhs?\b|\blacs?\b", re.I), 1e5),
+    (re.compile(r"\bmillions?\b|\bmn\b", re.I), 1e6),
+    (re.compile(r"\bthousands?\b|\b'?000s?\b", re.I), 1e3),
+)
+_NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def parse_number(text: str | None) -> float | None:
+    mt = _NUM.search(text or "")
+    return float(mt.group(0).replace(",", "")) if mt else None
+
+
+def parse_amount_inr(amount_text: str | None, unit_text: str | None = None) -> float | None:
+    """Amount in rupees: '125.40' with 'Rs. in Lakhs' -> 12,540,000. The unit may also be in the amount."""
+    n = parse_number(amount_text)
+    if n is None:
+        return None
+    for rx, factor in _UNIT:
+        if rx.search(amount_text or "") or rx.search(unit_text or ""):
+            return n * factor
+    return n
+
+
+def _number_in(amount_text: str | None, quote: str) -> bool:
+    mt = _NUM.search(amount_text or "")
+    return bool(mt) and mt.group(0).replace(",", "") in quote.replace(",", "")

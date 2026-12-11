@@ -305,11 +305,22 @@ def get_extractor(module: str) -> Extractor:
         raise KeyError(f"Unknown extractor '{module}'. Known: {', '.join(sorted(EXTRACTORS))}") from exc
 
 
+BUILTIN_EXTRACTORS = (
+    "audit", "rating", "reg30",
+    "business_profile", "supply_chain", "customers", "order_book", "capex", "mna",
+    "guidance", "management_tone", "director_profiles", "remuneration",
+)
+
+
 def _load_builtin() -> None:
     import importlib
 
-    for name in ("audit", "rating", "reg30"):
-        importlib.import_module(f"stockintel.extract.{name}")
+    for name in BUILTIN_EXTRACTORS:
+        try:
+            importlib.import_module(f"stockintel.extract.{name}")
+        except ModuleNotFoundError as exc:
+            if exc.name != f"stockintel.extract.{name}":
+                raise
 
 
 def persist_facts(

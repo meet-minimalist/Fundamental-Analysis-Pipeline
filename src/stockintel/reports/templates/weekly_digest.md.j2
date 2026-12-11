@@ -1,0 +1,62 @@
+# Weekly digest - top ideas
+
+Week ending {{ data.as_of }} | Companies scored: {{ data.scored }} | Deep tier (C): {{ data.tier_c }}
+
+## 1. Shortlist ("worth investment")
+
+Rule: tier C, total score {{ data.rules.min_total_score | num(0) }} or more, data coverage {{ data.rules.min_coverage | pct100 }}% or more, no open flag with severity {{ data.rules.exclude | join(", ") }}.
+
+{% if data.shortlist %}
+| # | Company | Industry | Total | Coverage | Warnings |
+|---|---|---|---|---|---|
+{%- for r in data.shortlist %}
+| {{ r.rank }} | {{ r.name }} ({{ r.symbol or r.isin }}) | {{ r.industry or "" }} | {{ r.total | num(1) }} | {{ r.coverage | pct100 }}% | {{ r.warning_flags }} |
+{%- endfor %}
+{% else %}
+No company meets the shortlist rules this week.
+{% endif %}
+
+**Highest total scores (deep tier, any coverage)**
+
+| Company | Total | Coverage | Open exclude flags |
+|---|---|---|---|
+{%- for r in data.top_scores %}
+| {{ r.name }} ({{ r.symbol or r.isin }}) | {{ r.total | num(1) }} | {{ r.coverage | pct100 }}% | {{ r.exclude_flags }} |
+{%- else %}
+| No scores | | | |
+{%- endfor %}
+
+## 2. New flags (last 7 days)
+
+{% for f in data.new_flags %}
+- [{{ f.severity | upper }}] {{ f.company }} ({{ f.symbol }}): {{ f.title }} - {{ f.summary | cell(200) }}
+{%- else %}
+- No new flags.
+{%- endfor %}
+{% if data.closed_flags %}
+
+**Closed flags**
+{% for f in data.closed_flags %}
+- {{ f.company }} ({{ f.symbol }}): {{ f.title }}
+{%- endfor %}
+{% endif %}
+
+## 3. Rating changes (last 7 days)
+
+{% for r in data.rating_changes %}
+- {{ r.date }} {{ r.company }} ({{ r.symbol }}): {{ r.agency }} {{ r.action }} {{ r.rating or "" }}{% if r.outlook %}, outlook {{ r.outlook }}{% endif %}{% if r.inc %}, issuer not cooperating{% endif %}
+{%- else %}
+- No upgrades, downgrades or "not cooperating" actions.
+{%- endfor %}
+
+## 4. Upcoming filings (next 14 days)
+
+{% for e in data.upcoming %}
+- {{ e.due_date }} {{ e.company }} ({{ e.symbol }}): {{ e.event_type | label }} for period {{ e.period_end }} ({{ e.status }})
+{%- else %}
+- No expected filings in the calendar for the next 14 days.
+{%- endfor %}
+
+---
+
+{{ disclaimer }}

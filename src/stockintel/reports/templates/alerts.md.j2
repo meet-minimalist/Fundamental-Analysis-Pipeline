@@ -1,0 +1,39 @@
+# Alerts - {{ data.as_of }}
+
+Window: the last {{ data.days }} day(s). Deep-tier (C) companies first.
+
+## New flags
+
+{% for f in data.new_flags %}
+- [{{ f.severity | upper }}] {{ f.company }} ({{ f.symbol }}): {{ f.title }} - {{ f.summary | cell(200) }}
+{%- else %}
+- No new flags.
+{%- endfor %}
+
+## Rating actions
+
+{% for r in data.ratings %}
+- {{ r.date }} {{ r.company }} ({{ r.symbol }}): {{ r.agency }} {{ r.action }} {{ r.rating or "" }}{% if r.outlook %}, outlook {{ r.outlook }}{% endif %}{% if r.inc %}, issuer not cooperating{% endif %}
+{%- else %}
+- No rating actions.
+{%- endfor %}
+
+## Surveillance (deep tier)
+
+{% for x in data.surveillance %}
+- {{ x.company }} ({{ x.symbol }}): {{ x.exchange }} {{ x.measure }}{% if x.stage %} stage {{ x.stage }}{% endif %}
+{%- else %}
+- No deep-tier company on ASM / GSM / ESM / IBC lists.
+{%- endfor %}
+
+## Important announcements (deep tier)
+
+{% for a in data.announcements %}
+- {{ a.date }} {{ a.company }} ({{ a.symbol }}): {{ a.subject | cell(160) }} ({{ a.tags | join(", ") }}){% if a.url %} - {{ a.url }}{% endif %}
+{%- else %}
+- No important announcements.
+{%- endfor %}
+
+---
+
+{{ disclaimer }}

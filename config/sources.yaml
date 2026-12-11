@@ -54,6 +54,11 @@ sources:
     min_interval_seconds: 3.0
   tradestat:
     base_url: https://tradestat.commerce.gov.in
+  ppac:
+    base_url: https://ppac.gov.in
+    min_interval_seconds: 3.0
+  thirdparty_web:              # broker / industry report PDFs found by discovery
+    min_interval_seconds: 5.0
   searxng:
     base_url: http://localhost:8888
     min_interval_seconds: 1.0

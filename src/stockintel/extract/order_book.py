@@ -1,0 +1,95 @@
+"""Order-book facts (module 12): order book, order inflow, execution period, large orders.
+
+Reads investor presentations, earnings-call transcripts, the annual-report MD&A / directors' report
+(pages that mention orders) and Reg 30 PDFs. Only run for order-driven companies
+(``analytics.order_book.is_order_driven``).
+
+Fact keys: ``order_book`` (value_text, as_of_text, segment), ``order_inflow`` (value_text, period_text),
+``execution_period`` (text), ``large_order`` (customer, value_text, scope). Values stay text; code parses
+amounts and dates (``analytics.order_book.parse_amounts`` / ``parse_as_of``).
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from stockintel.extract.base import ExtractionInput, Extractor, FactDraft, TextWindow, register_extractor
+from stockintel.extract.business_profile import KeywordPagesMixin
+from stockintel.llm.prompts import EVIDENCE_RULES, PromptTemplate, register
+from stockintel.llm.schemas import EvidenceItem
+
+_KEYWORDS = r"order\s*(book|backlog|inflow|intake|pipeline)|unexecuted|orders? (in hand|on hand|received|won)|L1"
+
+
+class OrderBook(EvidenceItem):
+    value_text: str = Field(description="Order book amount as written, with currency and unit.")
+    as_of_text: str | None = Field(default=None, description="Date or period as written, e.g. '30th September 2025'.")
+    segment: str | None = Field(default=None, description="Segment, if the value is for one segment only.")
+
+
+class OrderInflow(EvidenceItem):
+    value_text: str
+    period_text: str | None = None
+
+
+class ExecutionPeriod(EvidenceItem):
+    text: str = Field(description="Execution period as written, e.g. 'to be executed over 18-24 months'.")
+
+
+class LargeOrder(EvidenceItem):
+    customer: str | None = None
+    value_text: str | None = None
+    scope: str | None = None
+
+
+class OrderBookOutput(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    order_book: list[OrderBook] = Field(default_factory=list)
+    order_inflows: list[OrderInflow] = Field(default_factory=list)
+    execution_periods: list[ExecutionPeriod] = Field(default_factory=list)
+    large_orders: list[LargeOrder] = Field(default_factory=list)
+
+
+ORDER_BOOK_PROMPT = register(
+    PromptTemplate(
+        name="order_book",
+        description="Order book, inflows, execution period, large orders.",
+        system=(
+            "You read documents of an Indian listed company that works on orders (capital goods, construction, "
+            "engineering, defence). Find its order book.\nReturn:\n"
+            "- order_book: total order book / unexecuted orders / backlog, amount as written and the date. If the "
+            "text gives a split by segment, add one item per segment with 'segment' set, and one for the total.\n"
+            "- order_inflows: new orders received in a period.\n"
+            "- execution_periods: how long the order book takes to execute.\n"
+            "- large_orders: single large orders with customer and value.\n"
+            "Do not return revenue or turnover as an order book.\n\n" + EVIDENCE_RULES
+        ),
+        user="Company: {{ company }}\nDocument: {{ doc_type }} {{ title }}\nSection: {{ section }}\n\n{{ text }}",
+    )
+)
+
+
+@register_extractor
+class OrderBookExtractor(KeywordPagesMixin, Extractor):
+    module = "order_book"
+    doc_types = ("presentation", "transcript", "annual_report", "reg30_event")
+    section_types = ("mdna", "directors_report")
+    page_filters = {"mdna": _KEYWORDS, "directors_report": _KEYWORDS}
+    keyword_pattern = _KEYWORDS
+    max_keyword_pages = 20
+    output_schema = OrderBookOutput
+    prompt = ORDER_BOOK_PROMPT
+
+    def items(self, output: Any, window: TextWindow, inp: ExtractionInput) -> list[FactDraft]:
+        out: OrderBookOutput = output
+        drafts: list[FactDraft] = []
+        for ob in out.order_book:
+            key = "order_book_segment" if ob.segment else "order_book"
+            drafts.append(FactDraft(key, ob.model_dump(exclude={"evidence"}, exclude_none=True), ob.evidence))
+        for k, items in (("order_inflow", out.order_inflows), ("execution_period", out.execution_periods),
+                         ("large_order", out.large_orders)):
+            drafts += [FactDraft(k, it.model_dump(exclude={"evidence"}, exclude_none=True), it.evidence) for it in items]
+        return drafts

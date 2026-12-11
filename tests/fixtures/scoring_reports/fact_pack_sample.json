@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-12-11",
+  "generated_at": "2026-12-11T10:00:00+00:00",
+  "company": {"isin": "INE0SCOR0900", "name": "Sample Gears Ltd", "symbol": "SAMPLE", "exchange": "NSE",
+              "industry_macro": "Industrials", "sector": "Capital Goods", "industry": "Electrical Equipment",
+              "industry_basic": "Heavy Electrical Equipment", "size_category": "small", "template": "corporate",
+              "tier": "C", "in_pilot": true, "watchlist": false, "status": "active", "shares_outstanding": 224400000},
+  "price": {"close": 440.05, "date": "2026-12-10", "exchange": "NSE", "high_52w": 610.0, "low_52w": 380.5,
+            "avg_traded_value_3m": 250000000.0, "change_pct_since_first": -12.3, "first_date": "2025-12-11", "days": 248},
+  "valuation": {
+    "market_cap": {"value": 98747000000.0, "unit": "INR", "period_end": "2026-12-10", "period_type": "D", "peer_percentile": 60.0},
+    "pe_ttm": {"value": 40.36, "unit": "x", "period_end": "2026-12-10", "period_type": "D", "peer_percentile": 70.0},
+    "pb": {"value": 3.94, "unit": "x", "period_end": "2026-12-10", "period_type": "D", "peer_percentile": 40.0},
+    "pe_vs_own_history": {"value": null, "unit": "pct", "period_end": "2026-12-10", "period_type": "D", "reason": "needs 8 history points"}
+  },
+  "scores": {"as_of": "2026-12-11", "total": 58.4, "total_coverage": 0.75, "history": [{"as_of": "2026-12-04", "value": 55.0}, {"as_of": "2026-12-11", "value": 58.4}],
+    "pillars": {
+      "business_quality": {"value": 81.0, "weight": 0.2, "coverage": 0.8, "missing": ["customer_concentration"],
+        "components": {"roce_3y_avg": {"value": 24.5, "percentile": 90.0, "score": 90.0, "weight": 0.35, "direction": "higher_better", "peer_level": "industry_basic", "peer_group": "Heavy Electrical Equipment", "peer_n": 7, "period_end": "2026-03-31"},
+                       "ebitda_margin_ttm": {"value": 21.3, "percentile": 70.0, "score": 70.0, "weight": 0.25, "direction": "higher_better", "peer_level": "industry_basic", "peer_group": "Heavy Electrical Equipment", "peer_n": 7, "period_end": "2026-09-30"}}},
+      "valuation": {"value": 20.0, "weight": 0.15, "coverage": 0.6, "missing": ["pe_vs_own_history"],
+        "components": {"ev_ebitda_vs_peers": {"value": 30.0, "percentile": 80.0, "score": 20.0, "weight": 0.3, "direction": "lower_better", "peer_level": "industry", "peer_group": "Electrical Equipment", "peer_n": 12, "period_end": "2026-12-10"}}}
+    }},
+  "metrics": {
+    "roe": {"value": 10.3, "unit": "pct", "period_end": "2026-09-30", "period_type": "TTM", "peer_percentile": 25.0, "peer_group": "Capital Goods", "peer_n": 9},
+    "debt_to_equity": {"value": 0.0, "unit": "x", "period_end": "2026-09-30", "period_type": "I", "peer_percentile": 10.0, "peer_group": "Capital Goods", "peer_n": 9}
+  },
+  "growth": {"revenue_yoy_ttm": {"value": 2.6, "unit": "pct", "period_end": "2026-09-30", "period_type": "TTM", "peer_percentile": 25.0}},
+  "financials": {"basis": "consolidated", "unit": "INR",
+    "quarters": {"periods": ["2026-06-30", "2026-09-30"], "rows": {"revenue": [5206000000.0, 6389000000.0], "pat": [703000000.0, 963000000.0], "eps_diluted": [3.14, 4.29], "ebitda_margin_pct": [20.96, 23.15]}},
+    "years": {"periods": ["2025-03-31", "2026-03-31"], "rows": {"revenue": [22270000000.0, 23661000000.0], "cash_from_operations": [4323000000.0, 3142000000.0], "capex": [660000000.0, 1195000000.0], "fcf": [3663000000.0, 1947000000.0]}},
+    "segments": {"period_end": "2026-09-30", "period_type": "Q", "revenue": {"Transmission Equipment": 4877000000.0, "Material Handling Equipment": 1587000000.0}}},
+  "financials_src": ["S5"],
+  "flags": {"open": [{"rule_id": "receivables_outgrow_sales", "severity": "warning", "title": "Receivables grow faster than sales", "summary": "Receivables grew 17.9% while sales grew 2.6% (2025-09-30 to 2026-09-30)", "values": {}, "dates": ["2026-09-30"], "first_seen": "2026-12-11", "last_seen": "2026-12-11", "status": "open", "src": []}],
+            "closed_recent": [], "counts": {"exclude": 0, "warning": 1, "info": 0}},
+  "ratings": [{"agency": "ICRA", "instrument": "Long-term loans", "amount_cr": 100.0, "rating": "ICRA AA", "outlook": "Positive", "watch": null, "action": "reaffirmed", "date": "2026-07-15", "issuer_not_cooperating": false, "src": "S1"}],
+  "regulatory": {"actions": [{"regulator": "NSE", "type": "fine", "title": "NSE fine for non-compliance with Regulation 23(9)", "date": "2025-03-31", "amount_inr": 60000.0, "match_status": "confirmed", "src": "S2"}], "surveillance": [], "fines_total_inr": 60000.0, "fines_count": 1},
+  "ownership": {"quarters": [{"period_end": "2026-09-30", "promoter": 59.3, "fii": 10.1, "dii": 8.2, "mutual_funds": 6.0, "insurance": 1.0, "public": 21.0, "government": null, "pledged_pct_of_promoter": 0.0}], "insider_trades": [], "deals": []},
+  "management": {"metrics": {"guidance_hit_rate": {"value": 66.7, "unit": "pct", "period_end": "2026-09-30", "period_type": "TTM"}},
+    "guidance": [{"made_on": "2025-05-20", "speaker": "CFO", "metric": "revenue_growth", "target": "15% revenue growth in FY26", "target_low": 15.0, "target_high": 15.0, "unit": "pct", "due": "2026-03-31", "status": "missed", "resolved_on": "2026-05-15", "quote": "we expect 15% growth", "src": "S3"}],
+    "guidance_counts": {"missed": 1}, "facts": {"management_tone": [{"key": "tone_quarter", "value": {"summary": "Confident about order inflow", "score": 0.4}, "period_end": "2026-09-30", "quote": "q", "page": 4, "confidence": 0.9, "src": "S3"}]}, "people": []},
+  "business": {"metrics": {}, "capital_allocation_metrics": {}, "facts": {"business_profile": [{"key": "product", "value": {"name": "Industrial gearboxes", "share_text": "70% of revenue"}, "period_end": "2026-03-31", "quote": "q", "page": 12, "confidence": 0.9, "src": "S4"}]}},
+  "audit": [],
+  "events": [{"date": "2026-11-12", "subject": "Award of order from a utility", "tags": ["order_win"], "src": "S6"}],
+  "news": [],
+  "third_party": [],
+  "pe_history": [],
+  "data_gaps": ["no third-party reports found"],
+  "sources": [
+    {"id": "S1", "kind": "rating", "label": "ICRA rating rationale 2026-07-15", "url": "https://www.icra.in/rationale/1", "document_id": null, "page": null},
+    {"id": "S2", "kind": "regulatory", "label": "NSE fine", "url": "https://nsearchives.nseindia.com/sop.xls", "document_id": null, "page": null},
+    {"id": "S3", "kind": "guidance", "label": "guidance: revenue_growth", "url": null, "document_id": 11, "page": 4},
+    {"id": "S4", "kind": "fact", "label": "business_profile: product", "url": null, "document_id": 12, "page": 12},
+    {"id": "S5", "kind": "financials", "label": "XBRL financial results", "url": "https://nsearchives.nseindia.com/x.xml", "document_id": null, "page": null},
+    {"id": "S6", "kind": "announcement", "label": "NSE announcement 2026-11-12", "url": "https://nsearchives.nseindia.com/a.pdf", "document_id": null, "page": null}
+  ],
+  "changes": [{"kind": "score", "item": "total", "from": 55.0, "to": 58.4}, {"kind": "flag_opened", "item": "receivables_outgrow_sales", "severity": "warning", "title": "Receivables grow faster than sales"}],
+  "previous_as_of": "2026-12-04"
+}

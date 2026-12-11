@@ -96,9 +96,14 @@ def save_companies(session: Session, records: Sequence[c.CompanyRecord]) -> dict
             }
         )
     # Do not overwrite known values with None from a thinner source.
-    upsert(session, m.Company, rows, ["isin"], update=["name", "country", "status"])
+    upsert(session, m.Company, rows, ["isin"], update=["name", "country"])
     for r in rows:
         fill = {k: v for k, v in r.items() if v is not None and k not in ("isin", "meta")}
+        # Defaults of CompanyRecord must not overwrite values that a better source set.
+        if fill.get("accounting_template") == c.AccountingTemplate.CORPORATE:
+            fill.pop("accounting_template")
+        if fill.get("status") == "active":
+            fill.pop("status")
         session.query(m.Company).filter(m.Company.isin == r["isin"]).update(fill)
     ids = company_ids(session, [r.isin for r in records])
     listing_rows = [
@@ -205,11 +210,18 @@ def save_company_roles(session: Session, records: Sequence[c.CompanyRoleRecord])
 
 
 def save_announcements(session: Session, records: Sequence[c.AnnouncementRecord]) -> int:
+    """Upsert announcements. Company link: ISIN first, then (exchange, symbol) through the listing
+    table (NSE sometimes sends an old ISIN of the company)."""
     ids = company_ids(session, [r.isin for r in records if r.isin])
+    by_symbol: dict[str, dict[str, int]] = {}
     rows = []
     for r in records:
         data = r.model_dump(exclude={"company_name"})
-        data["company_id"] = ids.get(r.isin or "")
+        cid = ids.get(r.isin or "")
+        if cid is None and r.symbol:
+            sym_map = by_symbol.setdefault(r.exchange, company_ids_by_symbol(session, r.exchange))
+            cid = sym_map.get(r.symbol)
+        data["company_id"] = cid
         rows.append(data)
     return upsert(
         session,
