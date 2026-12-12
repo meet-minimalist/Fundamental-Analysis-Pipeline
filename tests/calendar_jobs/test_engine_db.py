@@ -147,3 +147,29 @@ def test_agm_sets_annual_report_due(db_session):
     engine.build(s, today=date(2026, 6, 2), isins=[ISIN], history_years=1)
     s.refresh(ev)
     assert ev.due_date == date(2026, 8, 7)
+
+
+@pytest.mark.db
+def test_pending_llm_documents_ignores_non_llm_facts(db_session):
+    from stockintel.jobs.flows import pending_llm_documents
+
+    c = _company(db_session, "INE0LLMP0001", symbol="LLMPEND")
+    doc = m.Document(company_id=c.id, doc_type="annual_report", source="nse", sha256="llmpend" + "0" * 57,
+                     parse_status="parsed")
+    db_session.add(doc)
+    db_session.flush()
+
+    def fact(model: str) -> None:
+        db_session.add(m.ExtractedFact(company_id=c.id, document_id=doc.id, module="people", key="din",
+                                       model=model, prompt_version="v1"))
+        db_session.flush()
+
+    def waiting() -> bool:
+        return any(d["document_id"] == doc.id for d in pending_llm_documents(10000, session=db_session))
+
+    assert waiting()
+    fact("din-scan-v1")  # a text scan is not LLM extraction
+    fact("finbert:ProsusAI/finbert")
+    assert waiting()
+    fact("qwen3:4b")
+    assert not waiting()

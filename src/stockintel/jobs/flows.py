@@ -37,6 +37,8 @@ KEEP_BACKUPS = 14
 LLM_DOC_TYPES = (DocType.ANNUAL_REPORT.value, DocType.TRANSCRIPT.value, DocType.PRESENTATION.value,
                  DocType.RATING_RATIONALE.value)
 DEFAULT_DOC_TYPES = LLM_DOC_TYPES
+# Facts made without an LLM (text scans, FinBERT). They do not mean "LLM extraction done" (SQL LIKE patterns).
+NON_LLM_MODELS = ("din-scan%", "finbert:%")
 # announcement types that start work for a deep-tier company
 ANNOUNCEMENT_ACTIONS: dict[str, str] = {
     DocType.RESULTS.value: "results",
@@ -612,18 +614,23 @@ def run_extractors(document_id: int, modules: Sequence[str] | None = None, *, ll
     return out
 
 
-def pending_llm_documents(limit: int = 200) -> list[dict[str, Any]]:
+def pending_llm_documents(limit: int = 200, session: Any = None) -> list[dict[str, Any]]:
     """Parsed documents of deep-tier companies without extracted facts (newest first)."""
     q = text("""
         SELECT d.id, c.isin, c.tier, c.is_watchlist, d.doc_type
         FROM document d JOIN company c ON c.id = d.company_id
         WHERE d.parse_status = 'parsed' AND d.doc_type = ANY(:types)
           AND (c.tier = 'C' OR c.in_pilot OR c.is_watchlist)
-          AND NOT EXISTS (SELECT 1 FROM extracted_fact f WHERE f.document_id = d.id)
+          AND NOT EXISTS (SELECT 1 FROM extracted_fact f WHERE f.document_id = d.id
+                          AND NOT (f.model LIKE ANY(:non_llm)))
         ORDER BY c.is_watchlist DESC, d.published_at DESC NULLS LAST
         LIMIT :lim""")
-    with session_scope() as s:
-        rows = s.execute(q, {"types": list(LLM_DOC_TYPES), "lim": limit}).all()
+    params = {"types": list(LLM_DOC_TYPES), "lim": limit, "non_llm": list(NON_LLM_MODELS)}
+    if session is not None:
+        rows = session.execute(q, params).all()
+    else:
+        with session_scope() as s:
+            rows = s.execute(q, params).all()
     return [{"document_id": r[0], "isin": r[1], "doc_type": r[4], "priority_key": priority_key(r[2], r[3])}
             for r in rows]
 
