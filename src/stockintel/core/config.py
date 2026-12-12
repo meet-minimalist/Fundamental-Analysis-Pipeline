@@ -46,7 +46,8 @@ def load_yaml(name: str) -> dict[str, Any]:
     path = CONFIG_DIR / f"{stem}.yaml"
     data: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     local = CONFIG_DIR / f"{stem}.local.yaml"
-    if local.exists():
+    # STOCKINTEL_NO_LOCAL_CONFIG=1 (set by the tests): ignore machine-specific overrides
+    if local.exists() and not os.environ.get("STOCKINTEL_NO_LOCAL_CONFIG"):
         data = deep_merge(data, yaml.safe_load(local.read_text(encoding="utf-8")) or {})
     return data
 

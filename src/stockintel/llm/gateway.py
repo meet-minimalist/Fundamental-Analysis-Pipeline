@@ -204,6 +204,9 @@ def validate_output(text: str, schema: type[T]) -> tuple[T | None, str | None]:
 # --------------------------------------------------------------------------- backends
 
 
+PING_TIMEOUT = 20.0  # seconds for the model list (health check)
+
+
 class Backend:
     """Base class: HTTP plumbing and error mapping."""
 
@@ -297,12 +300,17 @@ class Backend:
     def list_models(self) -> list[str]:  # pragma: no cover - abstract
         raise NotImplementedError
 
-    def ping(self) -> bool:
-        try:
-            self.list_models()
-            return True
-        except LLMError:
-            return False
+    def ping(self, attempts: int = 3) -> bool:
+        """True when the server answers. A busy local server can be slow: a few tries, 20 s each."""
+        for i in range(attempts):
+            try:
+                self.list_models()
+                return True
+            except LLMError as exc:
+                if i + 1 < attempts:
+                    log.info("%s: no answer to the health check (%s), try %d of %d", self.name, exc, i + 2, attempts)
+                    time.sleep(2.0)
+        return False
 
 
 class OllamaBackend(Backend):
@@ -352,7 +360,7 @@ class OllamaBackend(Backend):
         return [[float(x) for x in v] for v in vectors]
 
     def list_models(self) -> list[str]:
-        data = self._check(self._request("GET", "/api/tags", timeout=5.0), "list models")
+        data = self._check(self._request("GET", "/api/tags", timeout=PING_TIMEOUT), "list models")
         return [str(m.get("name") or m.get("model")) for m in data.get("models", [])]
 
     def version(self) -> str | None:
@@ -412,7 +420,7 @@ class OpenAICompatibleBackend(Backend):
         return [[float(x) for x in d["embedding"]] for d in items]
 
     def list_models(self) -> list[str]:
-        data = self._check(self._request("GET", "/models", timeout=5.0), "list models")
+        data = self._check(self._request("GET", "/models", timeout=PING_TIMEOUT), "list models")
         return [str(m.get("id")) for m in data.get("data", [])]
 
 

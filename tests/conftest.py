@@ -8,6 +8,11 @@
 
 from __future__ import annotations
 
+import os
+
+# Tests must not depend on machine-specific config/*.local.yaml files.
+os.environ["STOCKINTEL_NO_LOCAL_CONFIG"] = "1"
+
 from pathlib import Path
 
 import pytest
