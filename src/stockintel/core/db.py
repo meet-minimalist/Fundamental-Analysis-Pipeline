@@ -24,6 +24,7 @@ from stockintel.core.logging import get_logger
 log = get_logger(__name__)
 
 EMBEDDED = "embedded"
+RECOVERY_PORT = 55432  # port for the short crash-recovery start (never the normal port)
 DB_NAME = "stockintel"
 
 
@@ -69,7 +70,7 @@ def recover_embedded(pgdata: Path) -> bool:
     logdir.mkdir(exist_ok=True)
     log.warning("Database was not shut down cleanly (state: %s); running recovery", state)
     ctl = str(_pg_bin("pg_ctl"))
-    subprocess.run([ctl, "-D", str(pgdata), "-w", "-t", "600", "-o", "-c listen_addresses=''",  # no connections during recovery
+    subprocess.run([ctl, "-D", str(pgdata), "-w", "-t", "600", "-o", f"-h 127.0.0.1 -p {RECOVERY_PORT}",  # own port: no client connects during recovery
                     "-l", str(logdir / "recovery.log"), "start"], check=False, timeout=660,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     subprocess.run([ctl, "-D", str(pgdata), "-w", "-t", "300", "stop", "-m", "fast"], check=False, timeout=360,
