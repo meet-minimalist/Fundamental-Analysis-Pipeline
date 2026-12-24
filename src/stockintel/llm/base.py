@@ -1,6 +1,7 @@
 """LLM interface used by every module. Implementations live in ``stockintel.llm.gateway``.
 
-Only local / free backends (Ollama, any OpenAI-compatible server). No Claude.
+Backends: Ollama, any OpenAI-compatible server (Gemini), or files answered by an outside reader
+(``stockintel.llm.handoff``; used with Claude Code sessions since December 2026).
 Task names and models are configured in ``config/llm.yaml``.
 """
 

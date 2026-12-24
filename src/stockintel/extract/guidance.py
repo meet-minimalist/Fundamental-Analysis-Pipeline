@@ -168,7 +168,8 @@ class GuidanceExtractor(Extractor):
             page = g.evidence.page
             if page and 1 <= page <= len(inp.pages):
                 speaker = speaker_before(inp.pages[page - 1], g.evidence.quote) or speaker
-            if role_of(speaker, roles) in (ANALYST, MODERATOR):
+            # a strong reader judges the speaker from the text; names in code are only a guard for small models
+            if not self.trusted_reader and role_of(speaker, roles) in (ANALYST, MODERATOR):
                 continue
             drafts.append(FactDraft(g.metric, g.model_dump(exclude={"evidence"}), g.evidence))
         return drafts

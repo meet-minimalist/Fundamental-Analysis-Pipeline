@@ -51,3 +51,16 @@ def test_guidance_filters_analyst_and_vague_items():
     inp = ExtractionInput(pages=pages, doc_type="transcript")
     drafts = GuidanceExtractor().items(out, TextWindow("document", [1, 2], ""), inp)
     assert [d.key for d in drafts] == ["revenue_growth"]
+
+
+def test_moderator_turn_is_not_a_participant_list():
+    pages = ["Moderator:\nLadies and gentlemen, welcome. I hand over to Mr. Srinivasan Ravi – Chairman and\n"
+             "Managing Director. Over to you sir.\n\nSrinivasan Ravi:\nGood afternoon."]
+    assert speaker_roles(pages) == {"moderator": "moderator"}
+
+
+def test_initials_and_generic_management_speaker():
+    roles = speaker_roles(["MANAGEMENT: MR. VP NANDAKUMAR – MANAGING DIRECTOR\nMODERATOR: MS. A SHAH – XYZ"])
+    assert role_of("V. P. Nandakumar", roles) == "management"
+    assert role_of("Management", roles) == "management"
+    assert role_of("Gaurav", roles) == "analyst"

@@ -44,6 +44,7 @@ Numbers stay text: the LLM never calculates.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -139,6 +140,7 @@ class Extractor:
     task: ClassVar[str] = "extract"
     max_whole_doc_pages: ClassVar[int] = 40
     evidence_threshold: ClassVar[float] = DEFAULT_THRESHOLD
+    trusted_reader: bool = False  # set by run() from the LLM: skip filters that only guard small models
 
     # ------------------------------------------------------------------ hooks
 
@@ -214,6 +216,9 @@ class Extractor:
     # ------------------------------------------------------------------ run
 
     def token_budget(self, llm: LLM) -> int:
+        fixed = getattr(llm, "window_tokens", None)  # handoff backend: fixed window size
+        if isinstance(fixed, int) and fixed > 0:
+            return fixed
         cfg = load_yaml("llm")
         limit = int((cfg.get("limits") or {}).get("max_section_tokens", 12000))
         try:
@@ -232,9 +237,10 @@ class Extractor:
 
             llm = get_llm()
         started = time.monotonic()
+        self.trusted_reader = getattr(llm, "trusted_reader", False) is True
         model = llm.model_for(self.task)
         result = ExtractionResult(self.module, inp.document_id, model, self.prompt.version)
-        seen: set[tuple[str, str]] = set()
+        seen: set[tuple[str, str, str]] = set()
         for window in self.windows(inp, self.token_budget(llm)):
             result.windows += 1
             messages = self.prompt.render(**self.prompt_context(window, inp))
@@ -245,7 +251,9 @@ class Extractor:
                 log.warning("%s: LLM failed on %s: %s", self.module, window.label, exc)
                 continue
             for draft in self.items(output, window, inp):
-                dedupe = (draft.key, normalize_text(draft.evidence.quote))
+                # one sentence can prove two facts (capex FY27 and FY28): the value is part of the identity
+                dedupe = (draft.key, normalize_text(draft.evidence.quote),
+                          json.dumps(draft.value, sort_keys=True, default=str))
                 if dedupe in seen:
                     continue
                 seen.add(dedupe)

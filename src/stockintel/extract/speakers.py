@@ -21,6 +21,7 @@ MODERATOR = "moderator"
 
 _HEAD = re.compile(r"^\s*(MANAGEMENT|MODERATOR|ANALYSTS?|PARTICIPANTS?)\s*:", re.I | re.M)
 _PERSON = re.compile(r"\b(?:MR|MS|MRS|DR|SHRI|SMT|CA|PROF)\.?\s+([A-Z][A-Z.\s'-]{2,60}?)\s*[–—-]", re.I)
+_LIST_START = re.compile(r"\s*(?:(?:MR|MS|MRS|DR|SHRI|SMT|CA|PROF)\b\.?\s|[A-Z][A-Z.\s'-]{2,60}?\s*[–—-])")
 _SPEAKER_LINE = re.compile(r"^(\s*)([A-Z][A-Za-z.'\s-]{1,60}?)\s*:\s*$", re.M)
 _NOT_NAMES = {"note", "page", "source", "date", "sub", "subject", "unit", "isin", "encl", "e&oe", "to", "dear sir/ madam"}
 
@@ -39,6 +40,8 @@ def speaker_roles(pages: list[str], head_pages: int = 4) -> dict[str, str]:
     for i, h in enumerate(heads):
         block = text[h.end(): heads[i + 1].start() if i + 1 < len(heads) else min(len(text), h.end() + 3000)]
         kind = h.group(1).lower()
+        if not _LIST_START.match(block):  # a spoken turn ("Moderator: Ladies and gentlemen ..."), not a list
+            continue
         role = MANAGEMENT if kind.startswith("management") else MODERATOR if kind.startswith("moderator") else ANALYST
         for mt in _PERSON.finditer(block):
             roles.setdefault(norm_name(mt.group(1)), role)
@@ -55,6 +58,11 @@ def role_of(name: str | None, roles: dict[str, str]) -> str | None:
         return None
     if n in roles:
         return roles[n]
+    if n.startswith("management"):  # some transcripts print "Management:" for every answer
+        return MANAGEMENT
+    compact = {full.replace(" ", ""): role for full, role in roles.items()}  # 'V P Rao' vs 'V.P. Rao' / 'VP Rao'
+    if n.replace(" ", "") in compact:
+        return compact[n.replace(" ", "")]
     # 'Srinivas Reddy' vs 'Parvat Srinivas Reddy', 'Preetham' vs 'B R Preetham'
     for full, role in roles.items():
         a, b = set(n.split()), set(full.split())
