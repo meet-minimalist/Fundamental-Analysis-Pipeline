@@ -106,3 +106,61 @@ def test_synthetic_small_report():
     assert r["auditor_report_standalone"] == (4, 5)
     assert r["kam_standalone"] == (5, 5)
     assert r["balance_sheet_standalone"] == (6, 6)
+
+
+# ------------------------------------------------------------------ synthetic pages (errors found in 20 reports)
+
+OPINION = "Opinion\nWe have audited the accompanying {b} financial statements. In our opinion they are true."
+FILL = "\n".join(f"line {i} of the page" for i in range(12))
+
+
+def _statements(b: str) -> list[str]:
+    return [
+        f"{b} Balance Sheet as at March 31, 2026\n{FILL}\nTotal assets\nEquity and liabilities",
+        f"{b} Statement of Profit and Loss\n{FILL}\nRevenue from operations\nProfit for the year",
+        f"{b} Statement of Cash Flows\n{FILL}\nOperating activities\nInvesting activities",
+    ]
+
+
+def _audit(b: str) -> list[str]:
+    return [
+        f"Independent Auditor's Report\nReport on the Audit of the {b} Financial Statements\n" + OPINION.format(b=b.lower()),
+        f"{FILL}\nThe company selects accounting policies. Accounting policies are appropriate.",
+        f"{FILL}\nPartner\nMembership number",
+    ]
+
+
+def test_inferred_notes_do_not_cut_the_next_auditor_report():
+    notes = [f"1. Corporate information\n{FILL}\nMaterial accounting policies", FILL, FILL]
+    pages = [FILL, *_audit("Standalone"), *_statements("Standalone"), *notes, *_audit("Consolidated"), *_statements("Consolidated")]
+    r = ranges(split_sections(pages))
+    assert r["auditor_report_standalone"] == (2, 4)
+    assert r["notes_standalone"] == (8, 10)
+    assert r["auditor_report_consolidated"] == (11, 13)
+
+
+def test_navigation_tabs_are_not_sections():
+    body = [FILL] * 12 + _audit("Standalone") + _statements("Standalone") + [FILL] * 12
+    pages = ["Board's Report\nCorporate Governance\nNotice\nannual general meeting\n" + p for p in body]
+    r = ranges(split_sections(pages))
+    assert r["auditor_report_standalone"] == (13, 15)
+    assert not {"agm_notice", "corporate_governance"} & set(r)
+
+
+def test_sentence_in_the_opinion_is_not_a_balance_sheet():
+    audit = _audit("Consolidated")
+    audit[0] += "\nConsolidated Balance Sheet as at March 31, 2026, the Consolidated\nStatement of Profit and Loss, total assets"
+    r = ranges(split_sections([FILL, *audit, *_statements("Consolidated")]))
+    assert r["auditor_report_consolidated"] == (2, 4)
+
+
+def test_report_heading_that_is_broken_after_financial():
+    pages = [FILL, "To\nThe Members of\nReport on the Audit of the Standalone Financial\nStatements\n" + OPINION.format(b="standalone"), FILL]
+    assert ranges(split_sections(pages))["auditor_report_standalone"][0] == 2
+
+
+def test_disclaimer_of_opinion_without_a_report_title():
+    first = "Disclaimer of Opinion\nWe were engaged to audit the accompanying standalone financial statements.\nBasis for Disclaimer of Opinion"
+    pages = [FILL, *_statements("Standalone"), f"Notes to the Standalone Financial Statements\n{FILL}", first, FILL, FILL,
+             *_statements("Consolidated")]
+    assert ranges(split_sections(pages))["auditor_report_standalone"] == (6, 8)

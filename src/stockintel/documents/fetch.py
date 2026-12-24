@@ -41,6 +41,10 @@ class DiskFullError(RuntimeError):
     """Free space under DATA_ROOT is below ``storage.disk_guard_min_free_gb``."""
 
 
+class IncompleteFile(ValueError):
+    """The server gave a PDF that ends in the middle (NSE keeps some half-uploaded annual reports)."""
+
+
 @dataclass
 class FetchedFile:
     path: Path
@@ -99,6 +103,22 @@ def detect_ext(data: bytes, url: str = "", content_type: str | None = None) -> s
             return ext
     suffix = PurePosixPath(urlsplit(url).path).suffix.lower().lstrip(".")
     return suffix or "bin"
+
+
+def pdf_is_complete(data: bytes) -> bool:
+    """False for a PDF without an end marker that also has no readable page.
+
+    A missing ``%%EOF`` alone is not an error: some valid files have other bytes at the end.
+    """
+    if b"%%EOF" in data[-65536:]:
+        return True
+    import pymupdf
+
+    try:
+        with pymupdf.open(stream=data, filetype="pdf") as doc:
+            return doc.page_count > 0
+    except Exception:  # pymupdf raises several error types for broken files
+        return False
 
 
 def file_name_from_url(url: str) -> str:
@@ -219,6 +239,8 @@ def fetch_filing(
     if not data:
         raise ValueError(f"Empty download: {ref.url}")
     ext = detect_ext(data, ref.url, content_type)
+    if ext == "pdf" and not pdf_is_complete(data):
+        raise IncompleteFile(f"PDF is incomplete on the server ({len(data)} bytes): {ref.url}")
     period = period_key(ref)
     name = file_name_from_url(ref.url)
     sha = sha256_bytes(data)

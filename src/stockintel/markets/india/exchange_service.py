@@ -323,6 +323,23 @@ def list_annual_reports(isin: str) -> list[FilingRef]:
     return refs
 
 
+def alternate_annual_report(ref: FilingRef, isin: str) -> FilingRef | None:
+    """The same annual report (same fiscal year end) at the other exchange, or None."""
+    syms = _symbols_for(isin)
+    refs: list[FilingRef] = []
+    if ref.source == "nse" and "BSE" in syms:
+        with _bse() as bse:
+            refs = _safe("BSE annual reports", lambda: bse.annual_reports(syms["BSE"]), [])
+    elif ref.source == "bse" and "NSE" in syms:
+        with _nse() as nse:
+            refs = _safe("NSE annual reports", lambda: nse.annual_reports(syms["NSE"]), [])
+    for r in refs:
+        if r.period_end is not None and r.period_end == ref.period_end:
+            r.isin = r.isin or isin
+            return r
+    return None
+
+
 def list_shareholding_filings(isin: str) -> list[FilingRef]:
     syms = _symbols_for(isin)
     if "NSE" not in syms:

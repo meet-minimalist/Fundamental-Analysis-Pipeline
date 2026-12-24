@@ -257,6 +257,30 @@ def replace_sections(session: Session, document_id: int, sections: Sequence[Sect
     return ids
 
 
+def resplit_document(session: Session, document_id: int) -> bool:
+    """Run the current section splitter on a stored document. Returns True if the sections changed.
+
+    Chunks and their embeddings stay; only their section links are written again."""
+    from stockintel.documents.chunks import leaf_section
+
+    doc = session.get(m.Document, document_id)
+    if doc is None or not doc.text_path or doc.doc_type not in SECTIONED_TYPES:
+        return False
+    sections = split_sections(load_parsed(doc.text_path))
+    old = session.execute(
+        select(m.DocumentSection.section_type, m.DocumentSection.page_from, m.DocumentSection.page_to)
+        .where(m.DocumentSection.document_id == document_id)
+    ).all()
+    if sorted(map(tuple, old)) == sorted((x.section_type, x.page_from, x.page_to) for x in sections):
+        return False
+    ids = replace_sections(session, document_id, sections)
+    for c in session.execute(select(m.Chunk).where(m.Chunk.document_id == document_id)).scalars():
+        k = leaf_section(c.page_from, sections)
+        c.section_id = ids[k] if k is not None else None
+    session.flush()
+    return True
+
+
 def replace_chunks(
     session: Session, document_id: int, drafts: Sequence[ChunkDraft], section_ids: Sequence[int],
     vectors: Sequence[Sequence[float]] | None = None, embedding_model: str | None = None,

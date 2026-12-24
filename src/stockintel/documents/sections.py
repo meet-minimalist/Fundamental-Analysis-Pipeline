@@ -188,7 +188,7 @@ HEADINGS: dict[str, list[tuple[re.Pattern[str], float]]] = {
             2.0,
         ),
         (re.compile(rf"auditor{_APOS}\s+report(?:\s+to\s+the\s+members\b.*)?"), 1.0),
-        (re.compile(r"report\s+on\s+the\s+audit\s+of\s+(?:the\s+)?(?:standalone|consolidated)(?:\s+(?:ind\s*as\s+)?financial\s+statements?)?"), 2.0),
+        (re.compile(r"report\s+on\s+the\s+audit\s+of\s+(?:the\s+)?(?:standalone|consolidated)(?:\s+(?:ind\s*as\s+)?financial(?:\s+statements?)?)?"), 2.0),
     ],
     SectionType.BALANCE_SHEET: [(re.compile(rf"{_BASIS}balance\s+sheet{_FOR}"), 2.0)],
     SectionType.PROFIT_LOSS: [
@@ -204,7 +204,7 @@ HEADINGS: dict[str, list[tuple[re.Pattern[str], float]]] = {
     SectionType.NOTES: [
         (
             re.compile(
-                rf"notes?\s+(?:forming\s+(?:an\s+integral\s+)?part\s+(?:of|to)|to|on|annexed\s+to)\s+(?:the\s+)?{_BASIS}(?:ind\s*as\s+)?financial\s+statements?(?:\s+(?:for|as\s+at)\b.*)?"
+                rf"notes?\s+(?:forming\s+(?:an\s+integral\s+)?part\s+(?:of|to)|to|on|annexed\s+to(?:\s+and\s+forming\s+(?:an\s+integral\s+)?part\s+of)?)\s+(?:the\s+)?{_BASIS}(?:ind\s*as\s+)?financial\s+statements?(?:\s+(?:for|as\s+at)\b.*)?"
             ),
             2.0,
         ),
@@ -221,6 +221,9 @@ _AUDITOR_ANNEXURE = re.compile(
     rf"annexure\b.{{0,24}}\b(?:to|of|referred\s+to\s+in)\s+(?:(?:the|our)\s+)?independent\s+auditor{_APOS}\s+report.*"
     rf"|annexure\s*['\"]?[a-z0-9]{{0,3}}['\"]?\s*(?:to|of)\s+(?:the\s+)?auditor{_APOS}\s+report.*"
 )
+_NOTES_BEGIN = re.compile(r"corporate information|reporting entity|accounting polic|general information")
+_STATEMENT_FOOT = re.compile(r"accompanying notes|as per our (?:attached )?report of even date")
+_SENTENCE = re.compile(r",\s*(?:and\s+)?the\b|\band\s+the\b")
 _FS_BLOCK = re.compile(r"(standalone|consolidated)\s+financial(?:\s+statements?|s)?(?:\s+for\b.*)?")
 _KAM = re.compile(r"key\s+audit\s+matters?(?:\s+.*)?")
 _KAM_END = re.compile(
@@ -611,6 +614,31 @@ def _heading_events(pages: Sequence[_Page], skip_pages: set[int] | None = None) 
     return events
 
 
+_OPINION = re.compile(r"(?:(?:qualified|adverse|disclaimer\s+of)\s+)?opinion")
+_AUDITED = re.compile(
+    r"we\s+(?:have\s+audited|were\s+engaged\s+to\s+audit)\s+(?:the\s+)?(?:accompanying\s+)?(?:ind\s*as\s+)?(standalone|consolidated)\b"
+)
+
+
+def _opinion_events(pages: Sequence[_Page], events: Iterable[_Event]) -> list[_Event]:
+    """Auditor's reports whose title is missing in the text: "Opinion" + "we have audited the ... statements".
+
+    Used only for a basis that has no auditor heading at all."""
+    have = {e.basis for e in events if e.base == SectionType.AUDITOR_REPORT}
+    out: list[_Event] = []
+    for p in pages:
+        m = _AUDITED.search(p.low)
+        if not m or m.group(1) in have:
+            continue
+        for ln in p.lines:
+            if _OPINION.fullmatch(ln.norm):
+                have.add(m.group(1))
+                out.append(_Event(p.number, ln.idx, len(p.lines), SectionType.AUDITOR_REPORT, m.group(1), 2.0,
+                                  "heading", ln.text, top=ln.idx < 12))
+                break
+    return out
+
+
 def _running_events(pages: Sequence[_Page], heading_events: Iterable[_Event]) -> list[_Event]:
     """Heading texts that repeat on 3+ pages are running headers/footers."""
     by_text: dict[str, list[_Event]] = defaultdict(list)
@@ -630,6 +658,23 @@ def _running_events(pages: Sequence[_Page], heading_events: Iterable[_Event]) ->
                 e.strength = 3.0
                 out.append(e)
     return out
+
+
+def _drop_navigation_tabs(events: list[_Event], n_pages: int) -> list[_Event]:
+    """Remove labels of a navigation bar ("Board's Report | Corporate Governance | Notice" on every page).
+
+    A real running header stays inside its section; a tab is on many pages from the start to the end.
+    Notes and statements are not checked: their running headers can cover half of a report.
+    """
+    pages_of: dict[str, set[int]] = defaultdict(set)
+    for e in events:
+        if e.kind == "running" and e.base not in (SectionType.NOTES, *STATEMENTS):
+            pages_of[hnorm(e.text)].add(e.page)
+    tabs = {
+        t for t, pp in pages_of.items()
+        if len(pp) >= 10 and len(pp) > 0.25 * n_pages and max(pp) - min(pp) > 0.6 * n_pages
+    }
+    return [e for e in events if not (e.kind == "running" and hnorm(e.text) in tabs)]
 
 
 def _contradicted(ev: _Event, current: _Event | None, events: Sequence[_Event]) -> bool:
@@ -697,7 +742,9 @@ def _accept_starts(events: list[_Event], ctx: _Ctx) -> list[_Event]:
                 continue
             if not ev.top and not toc_ok and _refers_elsewhere(page, ev.line):
                 continue
-            explicit_audit = ev.base == SectionType.AUDITOR_REPORT and _basis_in(hnorm(ev.text)) is not None
+            explicit_audit = ev.base == SectionType.AUDITOR_REPORT and (
+                _basis_in(hnorm(ev.text)) is not None or bool(_OPINION.fullmatch(hnorm(ev.text)))
+            )
             if not explicit_audit and _contradicted(ev, current, events):
                 continue
         if ev.base == SectionType.AGM_NOTICE and ev.strength < 2:
@@ -708,12 +755,18 @@ def _accept_starts(events: list[_Event], ctx: _Ctx) -> list[_Event]:
                 continue
             notes_started.discard(ev.basis or STANDALONE)
         if ev.base in STATEMENTS:
+            if _SENTENCE.search(hnorm(ev.text)):
+                continue  # "... Balance Sheet as at March 31, 2026, the Consolidated" in the audit opinion
             if (ev.basis or STANDALONE) in notes_started:
                 continue
+            if ev.kind == "heading" and not ev.top and any((x.base, x.basis) == key for x in starts):
+                continue  # a text line of the accounting policies that ends with "Statement of Profit and Loss"
             if not (_has_cues(page, ev.base) or _has_cues(ctx.page(ev.page + 1), ev.base)):
                 continue
             ev.cue = True
         if ev.base == SectionType.NOTES:
+            if current is not None and current.base == SectionType.AUDITOR_REPORT and current.page == ev.page:
+                continue  # an auditor's report is never shorter than one page
             if (ev.basis or STANDALONE) in notes_started and current is not None and current.base != SectionType.NOTES:
                 continue  # notes do not resume after another section (spread pages)
             notes_started.add(ev.basis or STANDALONE)
@@ -981,7 +1034,9 @@ def split_sections(document: ParsedDocument | Sequence[str]) -> list[SectionReco
     # 2. headings and running headers
     toc_page_numbers = {p.number for p in pages[:12] if len([e for e in _toc_entries(p) if e.base]) >= 3}
     events = _heading_events(pages, toc_page_numbers)
+    events += _opinion_events(pages, events)
     _running_events(pages, events)
+    events = _drop_navigation_tabs(events, len(pages))
     for p in pages:
         for ln in p.lines:
             m = _FS_BLOCK.fullmatch(ln.norm) if len(ln.norm) < 60 else None
@@ -1021,14 +1076,26 @@ def split_sections(document: ParsedDocument | Sequence[str]) -> list[SectionReco
         ranges = _ranges(starts, len(pages))
 
     # 4. missing notes: the page after the last statement of a basis
-    have_notes = {ev.basis for ev, _, _ in ranges if ev.base == SectionType.NOTES}
-    for basis in {ev.basis for ev, _, _ in ranges if ev.base in STATEMENTS} - have_notes:
-        last = max(((ev, a, b) for ev, a, b in ranges if ev.base in STATEMENTS and ev.basis == basis), key=lambda t: (t[2], t[1]))
-        ev0, _, b0 = last
-        p = ctx.page(b0 + 1)
-        if p is not None and re.search(r"corporate information|reporting entity|accounting polic|general information", p.low):
-            starts.append(_Event(b0 + 1, 0, len(p.lines), SectionType.NOTES, basis, 1.0, "inferred", "notes", top=True))
-    if len(starts) != len(ranges):
+    have_notes = {ev.basis for ev in starts if ev.base == SectionType.NOTES}
+    inferred = False
+    for basis in {ev.basis for ev in starts if ev.base in STATEMENTS} - have_notes:
+        first: dict[str, int] = {}
+        for ev in starts:
+            if ev.base in STATEMENTS and ev.basis == basis:
+                first.setdefault(ev.base, ev.page)
+        begin = max(first.values())
+        stop = min((ev.page for ev in starts if ev.page > begin and not (ev.base in STATEMENTS and ev.basis == basis)),
+                   default=len(pages) + 1)
+        for pno in range(begin + 1, stop):
+            p = ctx.page(pno)
+            if p is None or not _NOTES_BEGIN.search(p.low) or _STATEMENT_FOOT.search(p.low):
+                continue
+            # a "statement" after the first page of the notes is a line of the accounting policies
+            starts = [ev for ev in starts if not (ev.base in STATEMENTS and ev.basis == basis and ev.page >= pno)]
+            starts.append(_Event(pno, 0, len(p.lines), SectionType.NOTES, basis, 1.0, "inferred", "notes", top=True))
+            inferred = True
+            break
+    if inferred:
         starts.sort(key=lambda e: e.pos)
         ranges = _ranges(starts, len(pages))
 

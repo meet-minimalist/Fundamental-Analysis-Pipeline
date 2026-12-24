@@ -103,3 +103,23 @@ def test_process_document_end_to_end(db_session, tmp_path):
     assert sem and "gearbox" in sem[0].text.lower()
     both = search(db_session, ISIN, "dividend", llm=EmbedLLM(), k=3)
     assert both and both[0].source in ("hybrid", "keyword", "semantic")
+
+
+def test_resplit_replaces_sections_and_keeps_chunks(db_session, tmp_path):
+    from stockintel.documents.service import process_document, resplit_document
+
+    db_session.add(mdl.Company(isin=ISIN, name="Docs Test Limited", tier="C"))
+    db_session.flush()
+    ref = FilingRef(url="https://nsearchives.nseindia.in/annual_reports/AR_resplit.pdf", doc_type="annual_report",
+                    source="nse", isin=ISIN, title="Annual Report FY26", period_end=date(2026, 3, 31), period_type="FY")
+    res = process_document(ref, ISIN, session=db_session, storage=Storage(tmp_path), http=http_client(pdf_bytes(), []),
+                           llm=EmbedLLM())
+    assert resplit_document(db_session, res.document_id) is False  # nothing changed
+
+    where = mdl.DocumentSection.document_id == res.document_id
+    db_session.execute(mdl.DocumentSection.__table__.update().where(where).values(page_to=99))
+    assert resplit_document(db_session, res.document_id) is True
+    ids = set(db_session.scalars(select(mdl.DocumentSection.id).where(where)))
+    chunks = db_session.scalars(select(mdl.Chunk).where(mdl.Chunk.document_id == res.document_id)).all()
+    assert len(chunks) == res.chunks and all(c.embedding is not None for c in chunks)
+    assert {c.section_id for c in chunks if c.section_id} <= ids and any(c.section_id for c in chunks)

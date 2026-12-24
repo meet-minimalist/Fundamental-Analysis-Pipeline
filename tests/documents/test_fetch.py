@@ -14,9 +14,11 @@ from stockintel.core.http import HttpClient
 from stockintel.core.storage import Storage
 from stockintel.documents.fetch import (
     DiskFullError,
+    IncompleteFile,
     detect_ext,
     fetch_filing,
     keep_raw_policy,
+    pdf_is_complete,
     source_for_url,
 )
 
@@ -101,3 +103,31 @@ def test_helpers():
     assert detect_ext(b"<html><body>x") == "html"
     assert source_for_url("https://nsearchives.nseindia.in/x.pdf") == "nse"
     assert source_for_url("https://www.bseindia.com/xml-data/corpfiling/AttachLive/x.pdf") == "bse"
+
+
+def test_incomplete_pdf_is_refused_and_not_stored(tmp_path):
+    whole = pdf_bytes("hello")
+    with pytest.raises(IncompleteFile):
+        fetch_filing(REF, "INE0DOCS0001", storage=Storage(tmp_path), http=client(whole[: len(whole) // 3]), exists=None)
+    assert not list(tmp_path.rglob("*.pdf"))
+
+
+def test_readable_pdf_without_end_marker_is_complete():
+    assert pdf_is_complete(pdf_bytes("hello").replace(b"%%EOF", b""))
+
+
+def test_incomplete_annual_report_comes_from_the_other_exchange(monkeypatch):
+    from stockintel.jobs import flows
+    from stockintel.markets.india import exchange_service as ex
+
+    other = REF.model_copy(update={"source": "bse", "url": "https://www.bseindia.com/a.pdf"})
+    monkeypatch.setattr(ex, "alternate_annual_report", lambda ref, isin: other)
+
+    def process(ref, isin):
+        if ref.source == "nse":
+            raise IncompleteFile("cut")
+        return ref.url
+
+    assert flows._process_or_alternate(REF, "INE0DOCS0001", process) == other.url
+    with pytest.raises(IncompleteFile):
+        flows._process_or_alternate(REF.model_copy(update={"doc_type": "transcript"}), "INE0DOCS0001", process)

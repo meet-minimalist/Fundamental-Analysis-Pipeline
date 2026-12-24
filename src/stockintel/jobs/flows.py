@@ -483,6 +483,21 @@ def parsed_urls(urls: Sequence[str]) -> set[str]:
             m.Document.source_url.in_(list(urls)), m.Document.parse_status == ParseStatus.PARSED.value)).scalars())
 
 
+def _process_or_alternate(ref: FilingRef, isin: str, process: Callable[..., Any]) -> Any:
+    """Process a filing; an annual report that is incomplete at one exchange comes from the other one."""
+    from stockintel.documents.fetch import IncompleteFile
+    from stockintel.markets.india import exchange_service as ex
+
+    try:
+        return process(ref, isin)
+    except IncompleteFile:
+        other = ex.alternate_annual_report(ref, isin) if ref.doc_type == DocType.ANNUAL_REPORT.value else None
+        if other is None:
+            raise
+        log.warning("%s is incomplete; using %s", ref.url, other.url)
+        return process(other, isin)
+
+
 def process_documents(isin: str, doc_types: Sequence[str] | None = None, *, years: int | None = None,
                       max_per_type: int | None = None, storage: Storage | None = None,
                       process: Callable[..., Any] | None = None) -> dict[str, Any]:
@@ -506,7 +521,7 @@ def process_documents(isin: str, doc_types: Sequence[str] | None = None, *, year
             log.warning("process_documents(%s) stopped: %s", isin, out["stopped"])
             break
         try:
-            res = process(ref, isin)
+            res = _process_or_alternate(ref, isin, process)
         except Exception as exc:
             log.warning("document %s of %s failed: %s", ref.url, isin, exc)
             out["failed"] += 1

@@ -23,6 +23,7 @@ from pathlib import Path
 
 from sqlalchemy import text
 
+from stockintel.analytics.management_service import MANAGEMENT_MODULES, store_module
 from stockintel.core.db import session_scope
 from stockintel.extract.base import ExtractionInput, _split_long, get_extractor, persist_facts
 from stockintel.extract.eval import load_cases, run_golden
@@ -75,10 +76,18 @@ Rules:
   "unknown" when the text does not say it.
 - guidance: leave out targets of investee and other group companies, except consolidated subsidiaries. Leave out
   sustainability target tables.
+- Annual reports: one module can have several entries (standalone, consolidated, different sections). Answer each
+  entry from its own pages. customers: Ind AS 108 text such as "no single customer contributes 10% or more" is a
+  concentration fact. audit: an "Emphasis of Matter" and each CARO remark that reports a problem is a matter;
+  a clean CARO clause is not. Disputed statutory dues (CARO vii(b)) are not a matter; undisputed dues that are not
+  paid are. An audit-trail (edit log) exception is one "other_matter". A secretarial audit is not an auditor's
+  report. customers: if several major customers have one combined amount, write one item for that amount. people: give each person once per entry, with the most complete row as quote.
+  remuneration: only the total for the year with the unit of that table.
 - Charts: use a number only when the text next to it says what it is.
 - When a sentence continues on the next page, quote only the part on one page.
 - Words that the PDF broke across lines ("Liq uidity") stay broken in the quote.
 - Do the reading yourself. No regex or keyword scripts to make answers, no LLM calls, no other agents.
+- Other readers work at the same time. Put helper files only in data/handoff/tmp/<batch>/.
 - Do not open tests/, src/, or answers that you did not write.
 
 At the end run this in the project folder and correct your answers until it shows 0 problems. Correct a quote
@@ -121,6 +130,10 @@ def export(args: argparse.Namespace) -> None:
         docs = [d for d in docs if d["isin"] in set(args.isin)]
     if args.doc_type:
         docs = [d for d in docs if d["doc_type"] in set(args.doc_type)]
+    old = _manifest(root) if args.new else []
+    if args.new:
+        have = {r["document_id"] for r in old}
+        docs = [d for d in docs if d["document_id"] not in have]
     docs.sort(key=lambda d: (TYPE_ORDER.get(d["doc_type"], 9), d["isin"], d["document_id"]))
     if args.limit:
         docs = docs[: args.limit]
@@ -140,7 +153,7 @@ def export(args: argparse.Namespace) -> None:
                 manifest.append(meta)
         print(f"doc {d['document_id']} {d['doc_type']} {d['isin']}: requests so far {len(manifest)}", flush=True)
     with (root / "manifest.jsonl").open("w", encoding="utf-8") as fh:
-        for row in manifest:
+        for row in old + manifest:
             fh.write(json.dumps(row) + "\n")
     total = sum(r["tokens"] for r in manifest)
     print(f"\n{len(docs)} documents, {len(manifest)} requests, about {total:,} prompt tokens")
@@ -184,15 +197,25 @@ def do_import(args: argparse.Namespace) -> None:
     units: dict[tuple[int, str], list[str]] = defaultdict(list)
     for r in _manifest(root):
         units[(r["document_id"], r["module"])].append(r["key"])
-    out = root / "import_log.jsonl"
+    shard, n_shards = (int(x) for x in args.shard.split("/"))
+    out = root / f"import_log_{shard}.jsonl"  # one file per parallel process
     imported = set()
-    if out.exists() and not args.again:
-        rows = [json.loads(x) for x in out.read_text(encoding="utf-8").splitlines() if x.strip()]
+    if not args.again:
+        rows = [json.loads(x) for f in root.glob("import_log*.jsonl")
+                for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
         imported = {(r["document_id"], r["module"]) for r in rows if r["ok"]}
+    with session_scope() as s:  # date order: the guidance ledger marks repeated promises
+        order = {r[0]: i for i, r in enumerate(s.execute(text(
+            "SELECT id FROM document WHERE id = ANY(:i) ORDER BY coalesce(published_at::date, period_end), id"),
+            {"i": sorted({d for d, _ in units})}).all())}
+        company = dict(s.execute(text("SELECT id, company_id FROM document WHERE id = ANY(:i)"),
+                                 {"i": sorted(order)}).all())
     totals: dict[str, int] = defaultdict(int)
     with out.open("a", encoding="utf-8") as fh:
-        for (doc_id, module), keys in units.items():
-            if (doc_id, module) in imported:
+        for (doc_id, module), keys in sorted(units.items(), key=lambda u: (order[u[0][0]], u[0][1])):
+            if (args.module and module not in args.module) or company[doc_id] % n_shards != shard - 1:
+                continue
+            if (doc_id, module) in imported or doc_id in set(args.skip_doc or []):
                 continue
             if not all(k in done for k in keys):
                 totals["not_answered"] += 1
@@ -200,15 +223,20 @@ def do_import(args: argparse.Namespace) -> None:
             model = readers.get(module, args.model)
             replay = ReplayLLM(model=model, window_tokens=args.window_tokens, answers_dir=root / "answers")
             with session_scope() as s:
-                inp = ExtractionInput.from_db(s, doc_id)
-                result = get_extractor(module).run(inp, replay)
-                ok = not result.errors and inp.company_id is not None
-                if ok:
+                if module in MANAGEMENT_MODULES:
+                    result = store_module(s, doc_id, module, replay)
+                    ok = not result.errors
+                else:
+                    inp = ExtractionInput.from_db(s, doc_id)
+                    result = get_extractor(module).run(inp, replay)
+                    ok = not result.errors and inp.company_id is not None
+                if ok and module not in MANAGEMENT_MODULES:
                     persist_facts(s, result, company_id=inp.company_id, document_id=doc_id)
             row = {"document_id": doc_id, "module": module, "model": model, "ok": ok, "facts": len(result.facts),
                    "rejected": [f"{f.key} p{f.evidence.page}: {f.evidence.quote[:120]}" for f in result.rejected],
                    "errors": result.errors}
             fh.write(json.dumps(row, default=str) + "\n")
+            fh.flush()  # a stopped run continues after the last stored module
             totals["imported" if ok else "failed"] += 1
             totals["facts"] += len(result.facts) if ok else 0
             totals["rejected"] += len(result.rejected)
@@ -278,11 +306,13 @@ def packets(args: argparse.Namespace) -> None:
     root = Path(args.root)
     (root / "README.md").write_text(README, encoding="utf-8")
     for name in ("packets", "modules", "batches"):
-        shutil.rmtree(root / name, ignore_errors=True)
-        (root / name).mkdir(parents=True)
+        if not args.new:
+            shutil.rmtree(root / name, ignore_errors=True)
+        (root / name).mkdir(parents=True, exist_ok=True)
     by_doc: dict[int, list[dict]] = defaultdict(list)
     for r in _manifest(root):
-        by_doc[r["document_id"]].append(r)
+        if not (args.new and (root / "packets" / str(r["document_id"])).exists()):
+            by_doc[r["document_id"]].append(r)
     sizes: dict[int, int] = {}
     for doc_id, rows in by_doc.items():
         per_module: dict[str, dict[int, str]] = defaultdict(lambda: defaultdict(str))
@@ -340,6 +370,7 @@ def packets(args: argparse.Namespace) -> None:
             t = "ar_latest" if period[d] == latest[rows[0]["isin"]] else "ar_previous"
         groups[t].append(d)
     for t, docs in groups.items():
+        t = f"{t}_new" if args.new else t
         batches: list[list[int]] = [[]]
         used = 0
         for d in docs:
@@ -402,14 +433,19 @@ def main() -> None:
     e.add_argument("--doc-type", action="append")
     e.add_argument("--module", action="append")
     e.add_argument("--limit", type=int)
+    e.add_argument("--new", action="store_true", help="Add only documents that are not in the manifest")
     e.add_argument("--pending-only", action="store_true", help="Skip documents that already have LLM facts")
     st = sub.add_parser("status")
     st.add_argument("-v", "--verbose", action="store_true")
     i = sub.add_parser("import")
     i.add_argument("--model", default=DEFAULT_MODEL)
+    i.add_argument("--module", action="append", help="Only these modules (repeat)")
+    i.add_argument("--shard", default="1/1", help="i/n: this process imports 1/n of the companies")
     i.add_argument("--reader", action="append", metavar="MODULE=MODEL", help="Other model name for one module")
+    i.add_argument("--skip-doc", action="append", type=int, help="Superseded document (a revised version exists)")
     i.add_argument("--again", action="store_true", help="Import also what import_log.jsonl shows as stored")
     k = sub.add_parser("packets")
+    k.add_argument("--new", action="store_true", help="Build only missing packets; keep the others")
     k.add_argument("--batch-tokens", type=int, default=80000)
     c = sub.add_parser("check")
     c.add_argument("--batch", required=True)

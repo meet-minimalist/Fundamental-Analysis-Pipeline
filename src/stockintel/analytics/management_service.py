@@ -17,6 +17,7 @@ document is read by the LLM once (marker facts), unless ``force=True``.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
@@ -224,6 +225,45 @@ def run_management(
     out["status"] = "ok"
     session.flush()
     return out
+
+
+MANAGEMENT_MODULES = ("management_tone", "guidance", "people", "remuneration")
+
+
+def store_module(session: Session, document_id: int, module: str, llm: LLM) -> ExtractionResult:
+    """Run one management extractor on one document and store everything that belongs to it:
+    tone summary, guidance ledger rows, people and roles, run markers.
+
+    For readers that answer one module at a time (``stockintel.llm.handoff``). Nothing is stored when
+    a window has no usable answer (``result.errors``). Call guidance documents in date order: a later
+    document marks an earlier promise as repeated.
+    """
+    doc = session.get_one(m.Document, document_id)
+    company = session.get_one(m.Company, doc.company_id)
+    inp = ExtractionInput.from_db(session, document_id)
+    ids = {"company_id": company.id, "document_id": document_id}
+    if module == "management_tone":
+        res = extract_tone(inp, llm=llm, use_llm=True)
+        if not res.errors:
+            persist_facts(session, res, **ids)
+        return res
+    extractor = {"guidance": GuidanceExtractor, "people": DirectorProfilesExtractor,
+                 "remuneration": RemunerationExtractor}[module]()
+    res = extractor.run(inp, llm)
+    if res.errors:
+        return res
+    marker = _marker(module, res, inp.period_end)
+    if module == "guidance":
+        made_on = call_date(doc.published_at, doc.period_end)
+        save_guidance(session, company.id, document_id,
+                      to_guidance_records(res, inp, made_on, company.fy_end_month or 3))
+    elif module == "people":
+        scan = scan_dins(inp.pages, inp.period_end)
+        marker.value.update({"source": "llm", "din_scan": len(scan)})
+        res.facts += scan
+        save_people(session, company.isin, res.facts, doc.source_url)
+    persist_facts(session, replace(res, facts=[*res.facts, marker]), **ids)
+    return res
 
 
 def pilot_isins(session: Session) -> list[str]:

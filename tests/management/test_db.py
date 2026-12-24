@@ -6,7 +6,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 
-from stockintel.analytics.management_service import run_management
+from stockintel.analytics.management_service import run_management, store_module
 from stockintel.core import models as m
 from stockintel.core.contracts import ParsedDocument, ParsedPage
 from stockintel.documents.parse import save_parsed
@@ -57,7 +57,7 @@ GUIDANCE = {"guidance": [
 
 def _answers(messages):
     system = messages[0]["content"]
-    if "forward-looking promise" in system:
+    if "Find GUIDANCE" in system:
         return GUIDANCE
     if "evasive" in system:
         return {"evasive": []}
@@ -134,3 +134,29 @@ def test_run_management_without_llm(db_session):
 
 def test_unknown_isin(db_session):
     assert run_management("INE0MGMT9999", session=db_session, use_llm=False)["status"] == "unknown_isin"
+
+
+def test_store_module_fills_the_same_tables_as_the_full_run(db_session, fake_llm):
+    s = db_session
+    c = _company(s)
+    fx = load_fixture("elecon_q2fy27_transcript")
+    d = _doc(s, c, fx["page_list"], "transcript", datetime(2026, 10, 22, tzinfo=UTC), date(2026, 9, 30), "e" * 64)
+
+    def facts(key):
+        return s.scalars(select(m.ExtractedFact).where(m.ExtractedFact.document_id == d.id,
+                                                       m.ExtractedFact.key == key)).all()
+
+    for _ in range(2):  # a second import must not duplicate anything
+        for module in ("management_tone", "guidance"):
+            assert not store_module(s, d.id, module, fake_llm(_answers)).errors
+    assert len(facts("tone_summary")) == 1
+    assert len(s.scalars(select(m.Guidance).where(m.Guidance.company_id == c.id)).all()) == 1
+
+
+def test_store_module_stores_nothing_after_an_error(db_session, fake_llm):
+    s = db_session
+    c = _company(s)
+    fx = load_fixture("elecon_q2fy27_transcript")
+    d = _doc(s, c, fx["page_list"], "transcript", datetime(2026, 10, 22, tzinfo=UTC), date(2026, 9, 30), "f" * 64)
+    assert store_module(s, d.id, "guidance", fake_llm([])).errors
+    assert not s.scalars(select(m.ExtractedFact).where(m.ExtractedFact.document_id == d.id)).all()
