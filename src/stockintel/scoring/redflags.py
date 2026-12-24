@@ -741,6 +741,9 @@ def issuer_not_cooperating(ctx: RuleContext) -> RuleResult:
     return clear("no 'issuer not cooperating' in 12 months")
 
 
+_SERIOUS_CARO = re.compile(r"\((?:ix\)\s*\(a|xi\)\s*\([ab]|xix)\)", re.I)  # default, fraud, ability to pay
+
+
 @rule("auditor_qualification")
 def auditor_qualification(ctx: RuleContext) -> RuleResult:
     facts = ctx.extracted("audit")
@@ -748,12 +751,24 @@ def auditor_qualification(ctx: RuleContext) -> RuleResult:
         return unknown("no audit facts extracted yet")
     latest = max((f.period_end for f in facts if f.period_end), default=None)
     current = [f for f in facts if f.period_end == latest] if latest else facts
-    hits = [f for f in current if f.key in ("qualification", "caro_adverse_remark")
-            or (f.key == "opinion" and (f.value or {}).get("opinion_type") in ("qualified", "adverse", "disclaimer"))]
+    modified = [f for f in current if f.key == "qualification" or (
+        f.key == "opinion" and (f.value or {}).get("opinion_type") in ("qualified", "adverse", "disclaimer"))]
+    caro = [f for f in current if f.key == "caro_adverse_remark"]
+    # Most reports have a small CARO remark (title deeds, a short delay, a subsidiary): information, not a warning.
+    serious = [f for f in caro if (f.value or {}).get("basis") == "standalone"
+               and _SERIOUS_CARO.search((f.value or {}).get("caro_clause") or "")]
+    hits = modified + serious + [f for f in caro if f not in serious]
     if hits:
-        return flag(f"{len(hits)} audit qualification / adverse CARO item(s) in the latest audit report",
+        types = sorted({(f.value or {}).get("opinion_type") for f in modified if f.key == "opinion"})
+        parts = [f"modified audit opinion ({', '.join(types)})" if types else "audit qualification"] if modified else []
+        if serious:
+            parts.append(f"{len(serious)} serious CARO remark(s): loan default, fraud or ability to pay liabilities")
+        if len(caro) > len(serious):
+            parts.append(f"{len(caro) - len(serious)} other CARO remark(s)")
+        return flag("; ".join(parts) + " in the latest audit report",
                     values={"items": [{"key": f.key, **(f.value or {})} for f in hits[:10]]},
-                    dates=[latest], sources=[_fact_source(f) for f in hits[:10]])
+                    dates=[latest], sources=[_fact_source(f) for f in hits[:10]],
+                    severity=None if modified or serious else Severity.INFO.value)
     return clear("unmodified opinion, no adverse CARO remark", period_end=latest)
 
 

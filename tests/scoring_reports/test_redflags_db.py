@@ -195,6 +195,18 @@ def test_auditor_qualification(db_session, seed):
     assert r.status == "flag" and r.evidence["values"]["items"][0]["opinion_type"] == "qualified"
 
 
+def test_caro_remarks_are_a_warning_only_when_serious(db_session, seed):
+    d = date(2026, 3, 31)
+    small, sub, fraud = seed.company(117), seed.company(118), seed.company(119)
+    seed.extracted(small, "audit", "caro_adverse_remark", {"basis": "standalone", "caro_clause": "3(i)(c)"}, d)
+    seed.extracted(sub, "audit", "caro_adverse_remark", {"basis": "consolidated", "caro_clause": "3(xi)(a)"}, d)
+    seed.extracted(fraud, "audit", "caro_adverse_remark", {"basis": "standalone", "caro_clause": "3(xi)(a)"}, d)
+    assert run(db_session, small, "auditor_qualification").severity == "info"
+    assert run(db_session, sub, "auditor_qualification").severity == "info"
+    r = run(db_session, fraud, "auditor_qualification")
+    assert r.status == "flag" and r.severity is None and "serious CARO" in r.evidence["summary"]
+
+
 def test_high_related_party_transactions(db_session, seed):
     c = seed.company(18)
     assert run(db_session, c, "high_related_party_transactions").status == "unknown"
