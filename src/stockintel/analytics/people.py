@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -277,8 +278,43 @@ def load_people_events(session: Session, company_id: int) -> tuple[list[PeopleEv
 # --------------------------------------------------------------------------- pay vs profit
 
 
+def _same_person(a: str, b: str) -> bool:
+    """'P. Srinivas Reddy' = 'Srinivas Reddy P' = 'Parvat Srinivas Reddy'; 'A. Shah' is not 'B. Shah'."""
+    ta, tb = (re.findall(r"[a-z]+", normalize_person_name(x).lower()) for x in (a, b))
+    wa, wb = ({t for t in ts if len(t) > 1} for ts in (ta, tb))
+    if not wa or not wb:
+        return ta == tb
+    if not (wa <= wb or wb <= wa):
+        return False
+    ra, rb = [t for t in ta if t not in wb], [t for t in tb if t not in wa]  # initials and additional words
+    if not ra or not rb:
+        return True
+    return {t[0] for t in ra} <= {t[0] for t in rb} or {t[0] for t in rb} <= {t[0] for t in ra}
+
+
+def pay_per_person(pay_facts: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One entry per person. A report shows the same pay in several tables (corporate governance, Rule 5, MGT-7).
+
+    Amounts that differ by less than 3 % (rounding) are one amount. The amount that most tables show is used;
+    with an equal count, the larger one (a smaller one is usually only a part, such as the salary)."""
+    people: list[list[dict[str, Any]]] = []
+    for v in sorted(pay_facts, key=lambda v: -len(v.get("name") or "")):
+        group = next((g for g in people if _same_person(g[0].get("name") or "", v.get("name") or "")), None)
+        if group is None:
+            people.append([v])
+        else:
+            group.append(v)
+    out = []
+    for g in people:
+        amounts = [float(v["amount_inr"]) for v in g if v.get("amount_inr")]
+        best = max(amounts, key=lambda a: (sum(abs(a - b) <= 0.03 * a for b in amounts), a), default=None)
+        out.append({**g[0], "amount_inr": best, "is_promoter": any(v.get("is_promoter") for v in g)})
+    return out
+
+
 def pay_vs_profit(pay_facts: Sequence[dict[str, Any]], pat_inr: float | None) -> dict[str, Any]:
     """Executive / KMP pay as % of PAT (``pay_facts``: values of ``kmp_remuneration`` facts)."""
+    pay_facts = pay_per_person(pay_facts)
     total = sum(float(v["amount_inr"]) for v in pay_facts if v.get("amount_inr"))
     promoter = sum(float(v["amount_inr"]) for v in pay_facts if v.get("amount_inr") and v.get("is_promoter"))
     out: dict[str, Any] = {"kmp_pay_inr": total or None, "promoter_pay_inr": promoter or None, "pat_inr": pat_inr,

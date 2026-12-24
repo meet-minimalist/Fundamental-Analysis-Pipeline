@@ -152,6 +152,16 @@ def test_pay_vs_profit():
     assert pay_vs_profit(pay, -5e8)["note"] == "pay with a loss"
 
 
+def test_pay_of_one_person_in_several_tables_counts_once():
+    pay = [{"name": n, "amount_inr": a} for n, a in (
+        ("P. Srinivas Reddy", 3.102e7), ("Mr. Parvat Srinivas Reddy", 3.102e7), ("Srinivas Reddy P", 31023400),
+        ("A. Praveen Kumar Reddy", 9.91e6), ("Akepati Praveen Kumar Reddy", 9911400), ("Praveen Kumar Reddy", 0.99e6),
+        ("Anushman Reddy", 1.486e7), ("A. Shah", 1e6), ("B. Shah", 2e6), ("C. Rao", None))]
+    out = pay_vs_profit(pay, 1e9)
+    assert out["people"] == 6
+    assert out["kmp_pay_inr"] == pytest.approx(3.102e7 + 9.9114e6 + 1.486e7 + 3e6, rel=1e-3)
+
+
 def test_cli_commands():
     from typer.testing import CliRunner
 

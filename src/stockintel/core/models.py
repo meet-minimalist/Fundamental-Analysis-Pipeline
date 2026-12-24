@@ -131,7 +131,7 @@ class CompanyRole(Timestamps, Base):
     company_id: Mapped[int] = mapped_column(_fk("company"), index=True)
     person_id: Mapped[int] = mapped_column(_fk("person"), index=True)
     role: Mapped[str] = mapped_column(String(48))
-    category: Mapped[str | None] = mapped_column(String(48))
+    category: Mapped[str | None] = mapped_column(Text)
     start_date: Mapped[date | None] = mapped_column(Date)
     end_date: Mapped[date | None] = mapped_column(Date)
     end_reason: Mapped[str | None] = mapped_column(Text)

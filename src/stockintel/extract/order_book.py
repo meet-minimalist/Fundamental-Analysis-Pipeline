@@ -21,6 +21,7 @@ from stockintel.llm.prompts import EVIDENCE_RULES, PromptTemplate, register
 from stockintel.llm.schemas import EvidenceItem
 
 _KEYWORDS = r"order\s*(book|backlog|inflow|intake|pipeline)|unexecuted|orders? (in hand|on hand|received|won)|L1"
+_AR_KEYWORDS = _KEYWORDS + r"|\b(received|secured|bagged|won)\b[^.]{0,60}\borders?\b|orders?\s+(worth|valued|aggregating)"
 
 
 class OrderBook(EvidenceItem):
@@ -83,7 +84,7 @@ class OrderBookExtractor(KeywordPagesMixin, Extractor):
     module = "order_book"
     doc_types = ("presentation", "transcript", "annual_report", "reg30_event")
     section_types = ("mdna", "directors_report")
-    page_filters = {"mdna": _KEYWORDS, "directors_report": _KEYWORDS}
+    page_filters = {"mdna": _AR_KEYWORDS, "directors_report": _AR_KEYWORDS}
     keyword_pattern = _KEYWORDS
     max_keyword_pages = 20
     output_schema = OrderBookOutput

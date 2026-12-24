@@ -17,6 +17,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from stockintel.documents.sections import section_base
 from stockintel.extract.base import ExtractionInput, Extractor, FactDraft, TextWindow, register_extractor
 from stockintel.llm.prompts import EVIDENCE_RULES, PromptTemplate, register
 from stockintel.llm.schemas import EvidenceItem
@@ -58,17 +59,38 @@ PAY_PROMPT = register(
 )
 
 
+MAX_PAY_PAGES = 12
+_ACCOUNTS = {"auditor_report", "kam", "caro", "ifc_report", "balance_sheet", "profit_loss", "changes_in_equity",
+             "cash_flow", "notes"}
+_PAY_SUBJECT = re.compile(
+    r"median\s+remuneration|remuneration\s+(?:paid|drawn)|197\s*\(\s*12\s*\)|rule\s+5\s*\(|sitting\s+fees"
+    r"|remuneration\s+(?:to|of)\s+(?:the\s+)?(?:executive|non[\s-]*executive|whole|managing|directors?|key\s+managerial|independent)",
+    re.I,
+)
+_AMOUNT = re.compile(r"\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+\.\d{1,2}\b")
+
+
 @register_extractor
 class RemunerationExtractor(Extractor):
     module = MODULE
     doc_types = ("annual_report",)
-    section_types = ("directors_report", "corporate_governance")
-    page_filters = {
-        "directors_report": r"median remuneration|ratio of the remuneration|remuneration of (each )?director",
-        "corporate_governance": r"remuneration (paid|of directors)|sitting fees|salary",
-    }
     output_schema = PayOutput
     prompt = PAY_PROMPT
+
+    def select_ranges(self, inp: ExtractionInput) -> list[tuple[str, str | None, list[int]]]:
+        """Pages with pay subjects and amounts, in every part except the accounts.
+
+        The pay tables are often in an annexure (Section 197(12), Rule 5) that is not in the directors' report
+        section, so the sections are used only to leave out the auditor's reports, statements and notes."""
+        skip = {
+            p for s in inp.sections if section_base(s.section_type) in _ACCOUNTS
+            for p in range(s.page_from, s.page_to + 1)
+        }
+        pages = [
+            n for n, t in enumerate(inp.pages, 1)
+            if n not in skip and t and _PAY_SUBJECT.search(t) and len(_AMOUNT.findall(t)) >= 4
+        ]
+        return [("pay pages", None, pages[:MAX_PAY_PAGES])] if pages else []
 
     def items(self, output: Any, window: TextWindow, inp: ExtractionInput) -> list[FactDraft]:
         out: PayOutput = output

@@ -99,3 +99,14 @@ def test_remuneration_extractor_rejects_bad_quotes(fake_llm):
     assert len(res.facts) == 1 and len(res.rejected) == 1
     v = res.facts[0].value
     assert v["amount_inr"] == pytest.approx(12_540_000) and v["ratio_to_median"] == 45.2
+
+
+def test_remuneration_reads_annexures_but_not_the_accounts():
+    pay = "Remuneration paid to Executive Directors\nMr. A 1,25,40,000\nMr. B 60,10,000\nMr. C 50,10,000\nMr. D 40,10,000"
+    inp = ExtractionInput(
+        pages=["Nomination and Remuneration Policy: remuneration of directors is on the website.", pay, pay],
+        doc_type="annual_report", document_id=5, period_end=date(2026, 3, 31),
+        sections=[SectionRecord(section_type="brsr", page_from=2, page_to=2),
+                  SectionRecord(section_type="notes_standalone", page_from=3, page_to=3)],
+    )
+    assert RemunerationExtractor().select_ranges(inp) == [("pay pages", None, [2])]
