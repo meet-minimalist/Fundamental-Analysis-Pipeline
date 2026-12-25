@@ -186,7 +186,8 @@ def _narrative_fn(narrative: dict[str, Any] | None):
     def block(section: str) -> str:
         item = (narrative or {}).get(section) or {}
         if item.get("status") == "ok" and item.get("text"):
-            return item["text"].strip() + "\n\n_(Narrative written by a local language model from the fact pack only.)_\n"
+            by = item.get("model") or "a language model"
+            return item["text"].strip() + f"\n\n_(Text written by {by}, only from the facts in this report.)_\n"
         if item.get("status") == "error":
             return "_Narrative pending (the language model gave no usable text)._\n"
         return "_Narrative pending (local language model not available)._\n"

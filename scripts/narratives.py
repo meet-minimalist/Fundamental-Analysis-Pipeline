@@ -42,7 +42,7 @@ def slim(obj: Any, key: str = "") -> Any:
     if isinstance(obj, list):
         return [slim(v, key) for v in obj]
     if isinstance(obj, float | int) and not isinstance(obj, bool):
-        return f"{round(obj / 1e7, 1)} crore" if abs(obj) >= 1e6 else round(obj, 2)
+        return f"{round(obj / 1e7, 1)} crore" if abs(obj) >= 1e6 else round(obj, 4)
     return obj
 
 
@@ -75,8 +75,8 @@ def check(args: argparse.Namespace) -> dict[str, dict]:
             bad += 1
             continue
         res = json.loads(r.read_text(encoding="utf-8"))
-        allowed = allowed_numbers(json.loads((args.out / f"full_{f.stem}.json").read_text(encoding="utf-8")),
-                                  json.loads(f.read_text(encoding="utf-8")))
+        # exact facts, not the packet: a number rounded two times is an error (28.146 -> 28.15 -> 28.2)
+        allowed = allowed_numbers(json.loads((args.out / f"full_{f.stem}.json").read_text(encoding="utf-8")))
         problems = [f"section {n} is missing" for n in SECTIONS if not res["sections"].get(n)]
         for n, t in res["sections"].items():
             problems += [f"{n}: number not in the facts: {d}" for d in check_numbers(t, allowed)[1]]
