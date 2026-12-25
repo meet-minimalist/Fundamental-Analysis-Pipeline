@@ -31,6 +31,7 @@ from stockintel.analytics.timeseries import FinData, metric
 from stockintel.core.contracts import MetricRecord
 
 _PCT = re.compile(r"(\d{1,3}(?:\.\d+)?)\s*(?:%|per\s*cent|percent|pct)", re.I)
+_LIMIT = re.compile(r"more than|over|above|exceed|at least|>|or more", re.I)
 _WORD_N = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
            "ten": 10, "fifteen": 15, "twenty": 20}
 DOMESTIC = re.compile(r"\b(india|domestic|within india|in india)\b", re.I)
@@ -77,14 +78,35 @@ def _fy_revenue_cr(fd: FinData | None, period_end: date | None) -> tuple[float |
 
 
 def share_pct(value: dict[str, Any], revenue_cr: float | None) -> tuple[float | None, str]:
-    """Share of revenue from ``share_text``; else ``amount_text`` / revenue."""
+    """Share of revenue from ``share_text``; else ``amount_text`` / revenue.
+
+    "More than 10%" is only the disclosure limit, so an amount is better when there is one."""
     p = parse_pct(value.get("share_text"))
-    if p is not None:
-        return p, "disclosed share"
     amts = parse_amounts(value.get("amount_text"))
+    only_limit = bool(_LIMIT.search(value.get("share_text") or ""))
+    if p is not None and not (only_limit and amts and revenue_cr):
+        return p, "disclosed share"
     if amts and revenue_cr:
         return amts[0].value_cr / revenue_cr * 100.0, "amount / XBRL revenue"
     return None, "no share or amount"
+
+
+CONCENTRATION_KEYS = ("major_customer", "top_customers_share", "no_major_customer")
+
+
+def latest_facts(facts: Sequence[Any], keys: Sequence[str]) -> tuple[list[Any], date | None]:
+    """Facts with one of ``keys`` from the newest period that has such a fact, and that period.
+
+    A newer document without this information must not hide the value of the last annual report.
+    When consolidated and standalone facts exist, only the consolidated ones are used."""
+    hits = [f for f in facts if _get(f, "key") in keys]
+    ends = [_get(f, "period_end") for f in hits if _get(f, "period_end")]
+    if ends:
+        hits = [f for f in hits if _get(f, "period_end") == max(ends)]
+    bases = [(_get(f, "value") or {}).get("basis") for f in hits]
+    if "consolidated" in bases:
+        hits = [f for f, b in zip(hits, bases, strict=True) if b != "standalone"]
+    return hits, max(ends) if ends else None
 
 
 def customer_concentration(
@@ -93,11 +115,15 @@ def customer_concentration(
     """(value pct, meta) - see the module docstring for the formula."""
     rev_cr, fy = _fy_revenue_cr(fd, period_end)
     majors = [f for f in facts if _get(f, "key") == "major_customer"]
-    shares, parts = [], []
+    shares, parts, seen = [], [], {}
     for f in majors:
         v = _get(f, "value") or {}
         s, how = share_pct(v, rev_cr)
         if s is not None and s >= 9.95:
+            # the same customer is in the standalone and in the consolidated notes (two pages)
+            who = ((v.get("name") or "").strip().lower(), round(s, 1))
+            if seen.setdefault(who, _get(f, "page")) != _get(f, "page"):
+                continue
             shares.append(s)
             parts.append({"name": v.get("name"), "share_pct": round(s, 2), "how": how, "page": _get(f, "page")})
     if shares:
@@ -147,20 +173,26 @@ def compute_customer_metrics(
     pe = periods[-1] if periods else (fy_ends[-1] if fy_ends else (today or date.today()))
     latest = [f for f in facts if _get(f, "period_end") in (pe, None)] or list(facts)
     out: list[MetricRecord] = []
-    value, meta = customer_concentration(latest, fd, pe)
+    conc, conc_end = latest_facts(facts, CONCENTRATION_KEYS)
+    conc_end = conc_end or pe
+    value, meta = customer_concentration(conc, fd, conc_end)
     reason = meta.pop("reason", None)
-    out.append(metric(isin, "customer_concentration", value, pe, "FY", basis, "pct", reason,
+    out.append(metric(isin, "customer_concentration", value, conc_end, "FY", basis, "pct", reason,
                       formula="Ind AS 108 sum of customers >= 10%; else top-N share; else 0 if none >= 10%", **meta))
     if meta.get("method") == "ind_as_108_sum":
-        out.append(metric(isin, "major_customer_count", float(len(meta["customers"])), pe, "FY", basis, "count"))
+        out.append(metric(isin, "major_customer_count", float(len(meta["customers"])), conc_end, "FY", basis, "count"))
 
     exp, exp_end, exp_meta = export_share_from_segments(fd)
     if exp is not None:
         out.append(metric(isin, "export_share", exp, exp_end, "FY", basis, "pct", source="xbrl segments", **exp_meta))
     else:
-        rev_cr, _fy = _fy_revenue_cr(fd, pe)
+        exports, exp_end = latest_facts(facts, ("export_share",))
+        if not exports:
+            exports, exp_end = latest_facts(facts, ("geography_revenue",))
+        exp_end = exp_end or pe
+        rev_cr, _fy = _fy_revenue_cr(fd, exp_end)
         cand = None
-        for f in latest:
+        for f in exports:
             v = _get(f, "value") or {}
             if _get(f, "key") == "export_share" or _get(f, "key") == "geography_revenue" and FOREIGN.search(v.get("region", "")):
                 s, how = share_pct(v, rev_cr)
@@ -168,7 +200,7 @@ def compute_customer_metrics(
                 continue
             if s is not None and cand is None:
                 cand = (s, how, _get(f, "page"))
-        out.append(metric(isin, "export_share", cand[0] if cand else None, pe, "FY", basis, "pct",
+        out.append(metric(isin, "export_share", cand[0] if cand else None, exp_end, "FY", basis, "pct",
                           None if cand else "not disclosed", source=cand[1] if cand else None,
                           page=cand[2] if cand else None))
     gov = next((parse_pct((_get(f, "value") or {}).get("share_text")) for f in latest
