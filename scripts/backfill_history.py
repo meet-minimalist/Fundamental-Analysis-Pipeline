@@ -34,7 +34,7 @@ def results(args: argparse.Namespace) -> None:
     todo = isins(args)
     for i, isin in enumerate(todo, 1):
         try:
-            r = flows.ingest_results_xbrl(isin, from_date=args.start)
+            r = flows.ingest_results_xbrl(isin, from_date=args.start, one_basis=args.one_basis)
             print(f"{i}/{len(todo)} {isin} filings={r['filings']} parsed={r['parsed']} skipped={r['skipped']} "
                   f"facts={r['facts_saved']} errors={len(r['errors'])} {r['errors'][:1] or ''}", flush=True)
         except Exception as exc:  # the next company must still run
@@ -82,6 +82,7 @@ def main() -> None:
     ap.add_argument("--from", dest="start", type=date.fromisoformat, required=True)
     ap.add_argument("--to", dest="end", type=date.fromisoformat, default=date.today())
     ap.add_argument("--isin-file")
+    ap.add_argument("--one-basis", action="store_true", help="results: consolidated only, if it exists (peers)")
     args = ap.parse_args()
     {"results": results, "prices": prices}[args.what](args)
 

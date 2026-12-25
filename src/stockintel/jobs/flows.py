@@ -323,6 +323,12 @@ def latest_revisions(refs: Sequence[FilingRef]) -> list[FilingRef]:
     return sorted(best.values(), key=lambda r: (r.period_end or date.min, as_datetime(r.published_at) or epoch))
 
 
+def one_basis_per_period(refs: Sequence[FilingRef]) -> list[FilingRef]:
+    """Consolidated file of each period; the standalone file only when there is no consolidated one."""
+    has_consolidated = {(r.period_end, r.period_type) for r in refs if r.basis == "consolidated"}
+    return [r for r in refs if r.basis == "consolidated" or (r.period_end, r.period_type) not in has_consolidated]
+
+
 def _download(ref: FilingRef) -> bytes:
     from stockintel.markets.india import exchange_service as ex
 
@@ -331,10 +337,10 @@ def _download(ref: FilingRef) -> bytes:
 
 
 def ingest_results_xbrl(isin: str, *, from_date: date | str | None = None, years: int | None = None,
-                        max_files: int | None = None,
+                        max_files: int | None = None, one_basis: bool = False,
                         download: Callable[[FilingRef], bytes] | None = None) -> dict[str, Any]:
     """Result XBRL filings of one company -> financial facts. Latest revision per period and basis;
-    URLs already saved (or already tried) are skipped."""
+    URLs already saved (or already tried) are skipped. ``one_basis``: see ``one_basis_per_period``."""
     from stockintel.markets.india import exchange_service as ex
     from stockintel.xbrl import service as xs
 
@@ -343,6 +349,8 @@ def ingest_results_xbrl(isin: str, *, from_date: date | str | None = None, years
     start = as_date(from_date) or today.replace(year=today.year - years)
     refs = [r for r in ex.list_result_filings(isin, start, today) if r.doc_type == DocType.RESULTS_XBRL.value]
     chosen = latest_revisions(refs)
+    if one_basis:
+        chosen = one_basis_per_period(chosen)
     done = saved_fact_urls(isin)
     ledger = _ledger("xbrl", isin)
     out: dict[str, Any] = {"isin": isin, "filings": len(refs), "latest": len(chosen), "skipped": 0, "parsed": 0,
