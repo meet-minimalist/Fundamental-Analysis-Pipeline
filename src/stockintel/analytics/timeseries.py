@@ -140,6 +140,10 @@ def metric(
                         value=None if value is None else round(float(value), 6), meta=m)
 
 
+#: Cash spent on fixed assets. A purchase cannot be negative.
+PURCHASE_ITEMS = frozenset({"purchase_of_ppe", "purchase_of_intangibles", "purchase_of_intangibles_under_development"})
+
+
 class FinData:
     """Whole-company values of one company and one basis."""
 
@@ -166,7 +170,10 @@ class FinData:
                 if r.statement == "segment":
                     self.segments[(r.line_item, r.period_type, pe)][r.dimension] = float(r.value)
                 continue
-            self._v[(r.line_item, r.period_type, pe)] = float(r.value)
+            value = float(r.value)
+            if r.line_item in PURCHASE_ITEMS:
+                value = abs(value)  # the taxonomy wants a positive outflow, but some filers write a minus sign
+            self._v[(r.line_item, r.period_type, pe)] = value
             self._stmt[r.line_item] = r.statement
         self._derive()
 

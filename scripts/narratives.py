@@ -23,7 +23,7 @@ from stockintel.reports.fact_pack import build_fact_pack, load_previous_pack
 from stockintel.reports.narrative import SECTIONS, allowed_numbers, check_numbers, saved_path
 
 DROP_KEYS = {"src", "sources", "financials_src", "schema_version", "generated_at", "first_seen", "last_seen",
-             "news", "narrative", "peer_level", "rule_id", "status_src"}
+             "news", "narrative", "pe_history", "peer_level", "rule_id", "status_src"}
 TOP = text("""select c.isin from score s join company c on c.id = s.company_id where c.in_pilot and s.pillar = 'total'
     and s.as_of = (select max(as_of) from score) order by s.value desc limit :n""")
 

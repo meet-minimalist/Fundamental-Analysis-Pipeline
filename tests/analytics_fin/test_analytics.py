@@ -52,6 +52,15 @@ def test_quarter_derivation_and_ttm():
     assert fd.ttm("revenue", date(2025, 3, 31)).value == 460  # filed FY
 
 
+def test_capex_with_minus_sign_is_still_an_outflow():
+    # Sansera files its purchases of fixed assets with a minus sign
+    facts = [F("cash_from_operations", 655, FY26, "FY", "cf"), F("purchase_of_ppe", -511, FY26, "FY", "cf"),
+             F("purchase_of_intangibles", -1, FY26, "FY", "cf")]
+    fd = FinData(facts)
+    assert fd.get("capex", "FY", FY26) == 512
+    assert fd.get("fcf", "FY", FY26) == 143  # 655 - 512
+
+
 def test_ttm_from_half_year_cash_flows():
     facts = [F("cash_from_operations", 40, date(2025, 9, 30), "H", "cf"),
              F("cash_from_operations", 100, date(2026, 3, 31), "FY", "cf"),
