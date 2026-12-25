@@ -45,7 +45,9 @@ def prices(args: argparse.Namespace) -> None:
     folder = Path(Storage().root) / "raw" / "bhavcopy"
     folder.mkdir(parents=True, exist_ok=True)
     want = set(isins(args))
-    symbols = set(flows.nse_symbols(sorted(want)))  # a split gives a new ISIN; old files have the old one
+    symbols = set(flows.nse_symbols(sorted(want)))
+    # A split gives a new ISIN, a rename gives a new symbol. The first 9 characters (issuer + share type) stay.
+    by_issuer = {i[:9]: i for i in want}
     d, end, days, saved, failed = args.start, args.end, 0, 0, []
     with ex._nse() as nse:
         while d <= end:
@@ -58,7 +60,10 @@ def prices(args: argparse.Namespace) -> None:
                     if f.exists():
                         raw = f.read_bytes()
                         bars = parse_udiff_bhavcopy(raw, "NSE") if d.year >= 2024 else parse_nse_legacy_bhavcopy(raw)
-                        bars = [b for b in bars if b.trade_date == d and (b.isin in want or b.symbol in symbols)]
+                        bars = [b for b in bars if b.trade_date == d
+                                and (b.isin in want or b.isin[:9] in by_issuer or b.symbol in symbols)]
+                        for b in bars:
+                            b.isin = by_issuer.get(b.isin[:9], b.isin)
                         with session_scope() as s:
                             saved += repo.save_prices(s, bars)
                         days += 1

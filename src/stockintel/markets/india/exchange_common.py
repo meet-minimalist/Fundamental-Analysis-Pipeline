@@ -228,7 +228,7 @@ def clean_label(value: Any) -> str | None:
 
 # --------------------------------------------------------------------------- bhavcopy (UDiFF)
 
-NSE_EQUITY_SERIES = ("EQ", "BE", "BZ", "SM", "ST", "SZ")  # in order of preference
+NSE_EQUITY_SERIES = ("EQ", "BE", "BZ", "SM", "ST", "SZ", "RR", "IV")  # in order of preference; RR = REIT, IV = InvIT
 BSE_NON_EQUITY_GROUPS = {"F", "G", "E", "IF", "IV", "RR"}  # debt, G-sec, ETF, InvIT, REIT
 
 
