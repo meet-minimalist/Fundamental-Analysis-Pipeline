@@ -72,3 +72,11 @@ def test_score_companies_saves_scores(db_session, seed):
     assert risk.components["components"]["warning_flag_count"]["value"] == 0.0
     val = next(r for r in rows if r.pillar == "valuation")
     assert val.value is None and "pe_vs_own_history" in val.components["missing"]
+
+
+def test_peer_without_flag_check_has_no_flag_count(db_session, seed):
+    peer = seed.company(195, tier="A")
+    seed.metric(peer, "debt_to_equity", 0.4, period_type="I", unit="x")
+    recs = score_companies(db_session, [peer], AS_OF)
+    risk = next(r for r in recs if r.pillar == "risk")
+    assert risk.components["components"]["warning_flag_count"]["value"] is None

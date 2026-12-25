@@ -94,12 +94,14 @@ def score_companies(session: Session, companies: list[m.Company], as_of: date) -
     flags = warning_flag_counts(session, ids)
     inputs: dict[str, dict[str, tuple[float | None, date | None]]] = {}
     groups: dict[str, dict[str, str | None]] = {}
+    # Red-flag rules run only for these companies. For a numbers-only peer, "no flags" means "not checked".
+    checked = {c.id for c in deep_companies(session)}
     for c in companies:
         vals = data.get(c.id, {})
         if not vals:
             continue  # no metric at all: nothing to score
         vals = dict(vals)
-        if "warning_flag_count" in component_metrics(cfg):
+        if c.id in checked and "warning_flag_count" in component_metrics(cfg):
             vals["warning_flag_count"] = (float(flags.get(c.id, 0)), as_of)
         inputs[c.isin] = vals
         groups[c.isin] = {"industry_basic": c.industry_basic, "industry": c.industry, "industry_sector": c.industry_sector}
