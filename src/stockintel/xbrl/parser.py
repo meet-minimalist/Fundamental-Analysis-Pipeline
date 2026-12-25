@@ -454,6 +454,7 @@ def parse_results(
     data, name = _read_bytes(source)
     inst = parse_instance(data)
     warnings: list[str] = []
+    _add_missing_contexts(inst, warnings)
     _apply_reporting_period_overrides(inst, warnings)
 
     meta: dict[str, Any] = {}
@@ -571,6 +572,27 @@ def parse_results(
         meta=meta,
         warnings=warnings,
     )
+
+
+def _add_missing_contexts(inst: XbrlInstance, warnings: list[str]) -> None:
+    """Old NSE files (up to about 2023) use contexts that they do not define: "OneD", "FourD", "OneI".
+
+    The dates are in ``DateOfStart/EndOfReportingPeriod`` of the same context. An instant context ("OneI")
+    has no dates: it is the period end of the duration context with the same prefix ("OneD")."""
+    starts = inst.texts_by_context("DateOfStartOfReportingPeriod")
+    ends = inst.texts_by_context("DateOfEndOfReportingPeriod")
+    missing = {f.context_id for f in inst.facts if f.context_id not in inst.contexts}
+    added = []
+    for cid in sorted(missing):
+        base = cid if cid in ends else re.sub(r"I$", "D", cid)
+        start, end = _parse_date(starts.get(base)), _parse_date(ends.get(base))
+        if start is None or end is None:
+            continue
+        instant = base != cid
+        inst.contexts[cid] = Context(cid, None if instant else start, end, instant)
+        added.append(cid)
+    if added:
+        warnings.append(f"Contexts not defined in the file, dates from the reporting period: {added}")
 
 
 def _apply_reporting_period_overrides(inst: XbrlInstance, warnings: list[str]) -> None:

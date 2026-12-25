@@ -290,6 +290,27 @@ def parse_udiff_bhavcopy(content: bytes, exchange: str) -> list[PriceBar]:
     return [bar for _, bar in bars.values()]
 
 
+def parse_nse_legacy_bhavcopy(content: bytes) -> list[PriceBar]:
+    """Old NSE bhavcopy ``cmDDMMMYYYYbhav.csv`` (before 2024) -> PriceBar, one bar per ISIN."""
+    bars: dict[str, tuple[int, PriceBar]] = {}
+    for row in read_udiff_rows(content):
+        isin, series = row.get("ISIN", "").upper(), row.get("SERIES", "")
+        trade_date, symbol = parse_date(row.get("TIMESTAMP")), row.get("SYMBOL", "")
+        if series not in NSE_EQUITY_SERIES or not is_company_isin(isin) or not symbol or trade_date is None:
+            continue
+        rank = NSE_EQUITY_SERIES.index(series)
+        bar = PriceBar(
+            exchange="NSE", symbol=symbol, isin=isin, trade_date=trade_date,
+            open=to_float(row.get("OPEN")), high=to_float(row.get("HIGH")), low=to_float(row.get("LOW")),
+            close=to_float(row.get("CLOSE")), prev_close=to_float(row.get("PREVCLOSE")),
+            volume=to_int(row.get("TOTTRDQTY")), traded_value=to_float(row.get("TOTTRDVAL")),
+            trades=to_int(row.get("TOTALTRADES")),
+        )
+        if isin not in bars or rank < bars[isin][0]:
+            bars[isin] = (rank, bar)
+    return [bar for _, bar in bars.values()]
+
+
 # --------------------------------------------------------------------------- fiscal periods in text
 
 _MONTHS = {

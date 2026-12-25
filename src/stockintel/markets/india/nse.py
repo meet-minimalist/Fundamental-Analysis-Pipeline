@@ -693,6 +693,20 @@ class NseAdapter:
                 bar.delivery_qty = by_symbol.get(bar.symbol)
         return bars
 
+    def bhavcopy_file(self, trade_date: date) -> bytes | None:
+        """Raw bhavcopy ZIP of any year (UDiFF from 2024, the old format before). Holiday -> None."""
+        if trade_date.year >= 2024:
+            path = f"/content/cm/BhavCopy_NSE_CM_0_0_0_{trade_date:%Y%m%d}_F_0000.csv.zip"
+        else:
+            mon = trade_date.strftime("%b").upper()
+            path = f"/content/historical/EQUITIES/{trade_date.year}/{mon}/cm{trade_date:%d}{mon}{trade_date.year}bhav.csv.zip"
+        try:
+            return self._archive(path)
+        except HttpError as exc:
+            if exc.status_code == 404:
+                return None
+            raise
+
     # ------------------------------------------------------------------ announcements, calendar
 
     def announcements(self, since: datetime, until: datetime | None = None,

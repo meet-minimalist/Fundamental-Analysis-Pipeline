@@ -208,6 +208,21 @@ def test_valuation_metrics():
     assert none["pe_ttm"].value is None and none["pe_ttm"].meta["reason"] == "no price data"
 
 
+def test_own_pe_history_is_correct_across_a_share_split():
+    ends = [date(y, mo, d) for y in (2023, 2024, 2025) for mo, d in ((3, 31), (6, 30), (9, 30), (12, 31))]
+    facts, prices = [], []
+    for i, qe in enumerate(ends):
+        after = i >= 8  # 1:2 split: face value 10 -> 5, price 100 -> 50, the P/E stays the same
+        for k, v in {"revenue_from_operations": 1000, "profit_after_tax": 100, "paid_up_equity_capital": 1000,
+                     "face_value_per_share": 5 if after else 10}.items():
+            facts.append(F(k, v, qe, "Q"))
+        prices.append((qe, 50.0 if after else 100.0))
+    r = by_name(compute_valuation(FinData(facts), ISIN, 50.0, ends[-1], shares=200, price_history=prices))
+    assert r["pe_ttm"].value == pytest.approx(25.0)          # 50 x 200 / 400
+    assert r["pe_vs_own_history"].meta["points"] == 9
+    assert r["pe_vs_own_history"].value == pytest.approx(50.0)  # all nine past values are equal to today
+
+
 # --------------------------------------------------------------------------- ownership and peers
 
 

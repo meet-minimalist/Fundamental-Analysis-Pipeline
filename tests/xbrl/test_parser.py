@@ -178,3 +178,25 @@ def test_template_detection_rules():
     assert taxonomy.detect_template([], {"InterestExpended", "GrossNonPerformingAssets"}) == "bank"
     assert taxonomy.detect_template([], {"RevenueFromOperations"}) == "corporate"
     assert taxonomy.lookup("SomethingNew").line_item == "raw:SomethingNew"
+
+
+def test_old_nse_file_with_undefined_contexts():
+    """Files up to about 2023 refer to OneD / FourD / OneI without a definition; the dates are facts."""
+    def fact(name, ctx, value, unit=' unitRef="INR" decimals="0"'):
+        return f'<b:{name} contextRef="{ctx}"{unit}>{value}</b:{name}>'
+    xml = ('<x:xbrl xmlns:x="http://www.xbrl.org/2003/instance" xmlns:i="http://www.xbrl.org/2003/iso4217" '
+           'xmlns:b="http://www.bseindia.com/xbrl/fin/2020-03-31/in-bse-fin">'
+           '<x:unit id="INR"><x:measure>i:INR</x:measure></x:unit>'
+           + fact("DateOfStartOfReportingPeriod", "OneD", "2022-01-01", "")
+           + fact("DateOfEndOfReportingPeriod", "OneD", "2022-03-31", "")
+           + fact("DateOfStartOfReportingPeriod", "FourD", "2021-04-01", "")
+           + fact("DateOfEndOfReportingPeriod", "FourD", "2022-03-31", "")
+           + fact("NatureOfReportStandaloneConsolidated", "OneD", "Standalone", "")
+           + fact("RevenueFromOperations", "OneD", 100) + fact("RevenueFromOperations", "FourD", 400)
+           + fact("Assets", "OneI", 900) + "</x:xbrl>")
+    r = parse_results(xml.encode(), isin="INE248A01017")
+    got = {(f.line_item, f.period_type, f.period_end): float(f.value) for f in r.facts}
+    end = date(2022, 3, 31)
+    assert got[("revenue_from_operations", "Q", end)] == 100
+    assert got[("revenue_from_operations", "FY", end)] == 400
+    assert got[("total_assets", "I", end)] == 900

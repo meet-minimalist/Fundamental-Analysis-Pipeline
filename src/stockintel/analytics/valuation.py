@@ -9,7 +9,7 @@
 * ``fcf_yield``         TTM free cash flow / market cap (percent)
 * ``earnings_yield``    TTM profit / market cap (percent)
 * ``pe_vs_own_history`` percentile (0-100) of today's P/E within the company's own P/E history
-                        (P/E at each past quarter end = close price / TTM profit then); needs 8 points
+                        (P/E at each past quarter end = close price x shares then / TTM profit then); needs 8 points
 * ``implied_growth``    reverse DCF: the yearly growth of the base cash flow for 10 years that makes
                         the present value equal the market cap. Assumptions (``DCF_ASSUMPTIONS``):
                         cost of equity 12 %, terminal growth 5 %, 10 years. Base = TTM FCF, or TTM
@@ -23,7 +23,7 @@ Shares: shareholding "total" shares when known, else paid-up capital / face valu
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, timedelta
 
 from stockintel.analytics.timeseries import FinData, metric, safe_div
 from stockintel.core.contracts import AccountingTemplate, MetricRecord
@@ -137,9 +137,10 @@ def compute_valuation(
     prices = sorted(price_history)
     for qe in fd.quarter_ends("revenue"):
         t = fd.ttm("pat_owners", qe).value
-        px = next((p for dd, p in reversed(prices) if dd <= qe), None)
-        if t and t > 0 and px:
-            hist.append(px * shares / t)
+        px = next((p for dd, p in reversed(prices) if qe - timedelta(days=10) <= dd <= qe), None)
+        old_shares = shares_from_capital(fd, qe)  # prices are not adjusted: today's count is wrong before a split
+        if t and t > 0 and px and old_shares:
+            hist.append(px * old_shares / t)
     pct = own_history_percentile(pe, hist)
     out.append(metric(isin, "pe_vs_own_history", pct, d, "D", b, "pct",
                       None if pct is not None else f"needs P/E and 8 history points, have {len(hist)}", points=len(hist)))
