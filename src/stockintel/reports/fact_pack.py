@@ -21,6 +21,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from stockintel.analytics.splits import price_divisors
 from stockintel.core import models as m
 from stockintel.core.config import load_yaml
 from stockintel.core.logging import get_logger
@@ -142,7 +143,7 @@ def _company(c: m.Company) -> dict[str, Any]:
 def _price(session: Session, c: m.Company, as_of: date) -> dict[str, Any]:
     P = m.PriceDaily
     rows = session.execute(
-        select(P.trade_date, P.close, P.exchange, P.traded_value, P.high, P.low)
+        select(P.trade_date, P.close, P.exchange, P.traded_value, P.high, P.low, P.open)
         .where(P.company_id == c.id, P.trade_date <= as_of, P.trade_date >= as_of - timedelta(days=370),
                P.close.is_not(None)).order_by(P.trade_date)
     ).all()
@@ -157,11 +158,15 @@ def _price(session: Session, c: m.Company, as_of: date) -> dict[str, Any]:
     year = [by_day[d] for d in days]
     tv = [r.traded_value for r in year[-63:] if r.traded_value]
     first = by_day[days[0]]
+    div = price_divisors([(d, by_day[d].open, by_day[d].close) for d in days])
+    first_close = first.close / div[days[0]]
     return {
         "close": _num(last.close), "date": _iso(last.trade_date), "exchange": last.exchange,
-        "high_52w": _num(max((r.high or r.close) for r in year)), "low_52w": _num(min((r.low or r.close) for r in year)),
+        "high_52w": _num(max((r.high or r.close) / div[r.trade_date] for r in year)),
+        "low_52w": _num(min((r.low or r.close) / div[r.trade_date] for r in year)),
+        "split_adjusted": div[days[0]] != 1.0,
         "avg_traded_value_3m": _num(sum(tv) / len(tv)) if tv else None,
-        "change_pct_since_first": _num((last.close / first.close - 1) * 100) if first.close and len(days) > 1 else None,
+        "change_pct_since_first": _num((last.close / first_close - 1) * 100) if first_close and len(days) > 1 else None,
         "first_date": _iso(days[0]), "days": len(days),
     }
 

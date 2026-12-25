@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, HTTPException, Query
 
+from stockintel.analytics.splits import price_divisors
 from stockintel.api import convert
 from stockintel.api import queries as q
 from stockintel.api import schemas as s
@@ -161,9 +162,14 @@ def company_prices(
     session: SessionDep,
 ) -> s.PriceSeries:
     exchange, rows = q.price_series(session, company.id, days)
+    div = price_divisors([(r.trade_date, r.open, r.close) for r in rows])  # splits and bonus issues
     return s.PriceSeries(
         exchange=exchange,
-        points=[s.PricePoint(trade_date=r.trade_date, close=r.close, volume=r.volume) for r in rows],
+        points=[
+            s.PricePoint(trade_date=r.trade_date, volume=r.volume,
+                         close=None if r.close is None else round(r.close / div[r.trade_date], 2))
+            for r in rows
+        ],
     )
 
 

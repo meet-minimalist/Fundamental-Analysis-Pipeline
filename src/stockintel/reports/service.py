@@ -26,7 +26,7 @@ from stockintel.core.db import session_scope
 from stockintel.core.logging import get_logger
 from stockintel.core.storage import Storage
 from stockintel.reports.fact_pack import build_fact_pack, jsonable, load_previous_pack
-from stockintel.reports.narrative import write_narrative
+from stockintel.reports.narrative import load_saved, write_narrative
 from stockintel.reports.pdf import markdown_to_pdf
 from stockintel.reports.render import render_alerts, render_company, render_digest
 
@@ -77,7 +77,7 @@ def build_company_report(isin: str, as_of: date, *, use_llm: bool = True, storag
     storage = storage or Storage()
     previous = load_previous_pack(session, isin, as_of)
     pack = build_fact_pack(session, isin, as_of, previous=previous)
-    narrative = write_narrative(pack, use_llm=use_llm)
+    narrative = load_saved(storage.root, isin, as_of, pack) or write_narrative(pack, use_llm=use_llm)
     pack["narrative"] = narrative
     md = render_company(pack, narrative)
     paths = storage.report_paths(isin, as_of)

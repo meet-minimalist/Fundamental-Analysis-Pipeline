@@ -12,6 +12,8 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterable
+from datetime import date
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -178,4 +180,33 @@ def write_narrative(pack: dict[str, Any], llm: LLM | None = None, *, use_llm: bo
             model = None
         out[name] = {"status": "ok" if text else "error", "text": text, "dropped": dropped, "model": model,
                      "prompt_version": NARRATIVE_PROMPT.version}
+    return out
+
+
+# --------------------------------------------------------------------------- saved narratives
+
+SAVED_MAX_AGE_DAYS = 45
+
+
+def saved_path(root: Path | str, isin: str) -> Path:
+    return Path(root) / "narratives" / f"{isin}.json"
+
+
+def load_saved(root: Path | str, isin: str, as_of: date, pack: dict[str, Any]) -> dict[str, dict[str, Any]] | None:
+    """Narrative written outside the pipeline LLM (``scripts/narratives.py``), or None.
+
+    The numbers are checked again against the current ``pack``, so a sentence with an old number disappears."""
+    path = saved_path(root, isin)
+    if not path.exists():
+        return None
+    data = json.loads(path.read_text(encoding="utf-8"))
+    age = (as_of - date.fromisoformat(data["as_of"])).days
+    if not 0 <= age <= SAVED_MAX_AGE_DAYS:
+        return None
+    allowed = allowed_numbers({k: v for k, v in pack.items() if k != "narrative"})
+    out: dict[str, dict[str, Any]] = {}
+    for name in SECTIONS:
+        text, dropped = check_numbers(data["sections"].get(name, ""), allowed)
+        out[name] = {"status": "ok" if text else "pending", "text": text, "dropped": dropped,
+                     "model": data.get("model"), "written_on": data["as_of"]}
     return out

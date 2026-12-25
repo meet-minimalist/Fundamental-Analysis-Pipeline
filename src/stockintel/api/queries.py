@@ -16,6 +16,7 @@ from sqlalchemy import Select, and_, case, exists, func, or_, select, text
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
+from stockintel.analytics.splits import price_divisors
 from stockintel.core import models as m
 from stockintel.core.config import get_settings, load_yaml
 from stockintel.core.logging import get_logger
@@ -434,7 +435,7 @@ def company_row(session: Session, company: m.Company) -> CompanyRowData:
 
 
 def price_stats(session: Session, company_id: int, exchange: str | None) -> tuple[float | None, float | None]:
-    """52-week high and low (from closes)."""
+    """52-week high and low, adjusted for splits and bonus issues."""
     if exchange is None:
         return None, None
     P = m.PriceDaily
@@ -443,11 +444,16 @@ def price_stats(session: Session, company_id: int, exchange: str | None) -> tupl
     ).scalar()
     if last is None:
         return None, None
-    hi, lo = session.execute(
-        select(func.max(func.coalesce(P.high, P.close)), func.min(func.coalesce(P.low, P.close))).where(
-            P.company_id == company_id, P.exchange == exchange, P.trade_date > last - timedelta(days=365)
-        )
-    ).one()
+    rows = session.execute(
+        select(P.trade_date, P.open, P.close, P.high, P.low).where(
+            P.company_id == company_id, P.exchange == exchange, P.trade_date > last - timedelta(days=365),
+            P.close.is_not(None)).order_by(P.trade_date)
+    ).all()
+    if not rows:
+        return None, None
+    div = price_divisors([(r.trade_date, r.open, r.close) for r in rows])
+    hi = max((r.high or r.close) / div[r.trade_date] for r in rows)
+    lo = min((r.low or r.close) / div[r.trade_date] for r in rows)
     return hi, lo
 
 
