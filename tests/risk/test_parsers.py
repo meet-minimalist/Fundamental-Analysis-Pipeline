@@ -189,5 +189,5 @@ def test_care_and_indiaratings():
     assert recs[0].company_name == "Jindal Saw Limited" and recs[0].rating == "CARE A1+"
     assert recs[0].rationale_url.endswith("Jindal_Saw_Limited.pdf")
     ind = indiaratings.parse_issuer_details(fj("indra_issuer_details.json"), "13038", TODAY)
-    assert ind[0].rating == "IND BBB" and ind[0].outlook == "Stable" and ind[0].amount_cr == Decimal("6150")
+    assert ind[0].rating == "IND BBB" and ind[0].outlook == "Stable" and ind[0].amount_cr == Decimal("615")
     assert ind[0].action_date == TODAY and ind[0].agency == "India Ratings"

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -381,6 +382,8 @@ def _management(session: Session, c: m.Company, metrics: dict[str, Any], srcs: S
     for r, p in session.execute(select(CR, PE).join(PE, PE.id == CR.person_id).where(CR.company_id == c.id)
                                 .order_by(CR.end_date.is_not(None), CR.role)).all():
         prof = p.profile or {}
+        if re.search(r"\bcommittee\b|\bnil\b", p.name or "", re.I):
+            continue  # a table heading, not a person
         people.append({"name": p.name, "din": p.din, "role": r.role, "category": r.category,
                        "start": _iso(r.start_date), "end": _iso(r.end_date), "end_reason": r.end_reason,
                        "qualifications": prof.get("qualifications"), "experience": prof.get("experience"),

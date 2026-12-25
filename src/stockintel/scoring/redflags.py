@@ -374,9 +374,11 @@ def auditor_resigned_with_concerns(ctx: RuleContext) -> RuleResult:
                     values={"concerns": p.concerns, "resignations": len(hits)},
                     dates=[h[0]["date"] for h in hits], sources=[_ann_source(h[0]) for h in hits])
     if unread:
-        return flag("Statutory auditor resigned; the reason is not read yet (letter not parsed)",
-                    values={"resignations": len(unread)}, dates=[a["date"] for a in unread],
-                    sources=[_ann_source(a) for a in unread], severity=Severity.INFO.value)
+        res = flag("Statutory auditor resigned; the reason is not read yet (letter not parsed)",
+                   values={"resignations": len(unread)}, dates=[a["date"] for a in unread],
+                   sources=[_ann_source(a) for a in unread], severity=Severity.INFO.value)
+        res.evidence["title"] = "Statutory auditor resigned (reason not read yet)"
+        return res
     return clear("no statutory-auditor resignation with concerns in the window")
 
 
@@ -765,10 +767,13 @@ def auditor_qualification(ctx: RuleContext) -> RuleResult:
             parts.append(f"{len(serious)} serious CARO remark(s): loan default, fraud or ability to pay liabilities")
         if len(caro) > len(serious):
             parts.append(f"{len(caro) - len(serious)} other CARO remark(s)")
-        return flag("; ".join(parts) + " in the latest audit report",
-                    values={"items": [{"key": f.key, **(f.value or {})} for f in hits[:10]]},
-                    dates=[latest], sources=[_fact_source(f) for f in hits[:10]],
-                    severity=None if modified or serious else Severity.INFO.value)
+        res = flag("; ".join(parts) + " in the latest audit report",
+                   values={"items": [{"key": f.key, **(f.value or {})} for f in hits[:10]]},
+                   dates=[latest], sources=[_fact_source(f) for f in hits[:10]],
+                   severity=None if modified or serious else Severity.INFO.value)
+        if not modified:  # the opinion itself is clean
+            res.evidence["title"] = f"{'Serious' if serious else 'Smaller'} remarks in the audit report (CARO)"
+        return res
     return clear("unmodified opinion, no adverse CARO remark", period_end=latest)
 
 
@@ -776,6 +781,13 @@ def _own_subsidiary(relationship: str | None) -> bool:
     """'Subsidiary', 'Wholly owned subsidiary', 'Step-down subsidiary' -> True; 'Fellow subsidiary' -> False."""
     low = (relationship or "").lower().replace("susbsidiary", "subsidiary").replace("subsidary", "subsidiary")
     return "subsidiar" in low and "fellow" not in low and "holding" not in low
+
+
+def _party(name: str | None) -> str:
+    """Counterparty name for comparison: without the row number, "The" and the legal form."""
+    low = re.sub(r"\s*#\d+$", "", (name or "").lower().strip())
+    return " ".join(w for w in re.sub(r"[^a-z0-9]+", " ", low).split()
+                    if w not in ("the", "ltd", "limited", "company", "co", "private", "pvt", "inc", "llc"))
 
 
 @rule("high_related_party_transactions")
@@ -795,9 +807,13 @@ def high_related_party_transactions(ctx: RuleContext) -> RuleResult:
     items = [r for r in same if r.dimension]
     typed = [r for r in items if (r.meta or {}).get("rpt_relationship")]
     if typed:
+        # The filing also lists deals between a subsidiary and this company ("Parent": our own name), and one
+        # subsidiary can have two relationship labels. Both are inside the group.
+        own = {_party(ctx.company.name)} | {_party(r.dimension) for r in items
+                                            if _own_subsidiary((r.meta or {}).get("rpt_relationship"))}
         # Deals with the company's own subsidiaries cancel out in the consolidated accounts: leave them out.
         # Fellow subsidiaries, promoters, directors, associates stay in.
-        items = [r for r in items if not _own_subsidiary((r.meta or {}).get("rpt_relationship"))]
+        items = [r for r in items if _party(r.dimension) not in own]
         total, source = sum(float(r.value) for r in items), "sum of transactions without own subsidiaries"
     elif totals:
         total, source = float(totals[0].value), "reported total"
@@ -875,6 +891,10 @@ def high_contingent_liabilities(ctx: RuleContext) -> RuleResult:
     return clear(**vals)
 
 
+#: Filings about old issues, bonds, or shares and warrants of another company: not a new share issue.
+_NOT_ISSUE_RX = re.compile(r"esop|esos|employee stock|debenture|\bncd|non[- ]?convertible|monitoring agency|"
+                           r"statement of (?:nil )?deviation|change in rta|registrar|clarification|"
+                           r"(?:^|\b)(?:updates on )?acquisition\b(?!.*preferential issue)", re.I | re.S)
 _ISSUE_RX = re.compile(r"preferential|qualified institution|\bqip\b|warrant|rights issue|allot\w*", re.I)
 
 
@@ -884,7 +904,9 @@ def equity_dilution(ctx: RuleContext) -> RuleResult:
         return unknown("no announcements for this company")
     since = ctx.since(3 * 365)
     issues = [a for a in ctx.announcements() if a["date"] >= since and "fund_raising" in a["tags"]
-              and _ISSUE_RX.search(a["text"]) and not re.search(r"esop|esos|employee stock|debenture|\bncd", a["text"], re.I)]
+              and _ISSUE_RX.search(a["text"]) and not _NOT_ISSUE_RX.search(a["text"])
+              and not (ctx.is_financial and re.search(r"private placement", a["text"], re.I)
+                       and not re.search(r"equity|preferential|warrant", a["text"], re.I))]  # lenders place bonds
     months = {}
     for a in issues:  # an issue gives several filings (intimation, outcome, allotment): count months
         months.setdefault(a["date"].strftime("%Y-%m"), a)
@@ -1007,7 +1029,7 @@ def apply_results(session: Session, company: m.Company, results: dict[str, RuleR
         if res.is_flag:
             records.append(FlagRecord(isin=company.isin, rule_id=rule_id,
                                       severity=res.severity or spec.get("severity", Severity.WARNING.value),
-                                      title=spec.get("title") or rule_id.replace("_", " ").capitalize(),
+                                      title=res.evidence.pop("title", None) or spec.get("title") or rule_id.replace("_", " ").capitalize(),
                                       evidence=res.evidence))
             (refreshed if rule_id in open_flags else opened).append(rule_id)
         elif rule_id in open_flags and (res.status == CLEAR or (

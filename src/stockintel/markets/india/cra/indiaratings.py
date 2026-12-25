@@ -24,6 +24,7 @@ def parse_issuer_details(data: list[dict[str, Any]], issuer_id: str, as_of: date
         name = issuer.get("name") or issuer.get("issuerName") or ""
         d = parse_date(issuer.get("effectiveDate")) or as_of
         for r in issuer.get("ratingsList") or []:
+            amount = to_decimal(r.get("amount")) if str(r.get("currency", "INR")).upper() == "INR" else None
             text = r.get("rating") or ""
             parsed = parse_rating_text(text)
             if r.get("outlook") and not parsed.outlook:
@@ -32,7 +33,7 @@ def parse_issuer_details(data: list[dict[str, Any]], issuer_id: str, as_of: date
             out.append(
                 RatingActionRecord(
                     company_name=name, agency="India Ratings", instrument=inst,
-                    amount_cr=to_decimal(r.get("amount")) if str(r.get("currency", "INR")).upper() == "INR" else None,
+                    amount_cr=None if amount is None else amount / 10,  # the site gives INR million
                     rating=parsed.rating or (text or None), outlook=parsed.outlook, watch=parsed.watch,
                     action="other", action_date=d,
                     issuer_not_cooperating=parsed.issuer_not_cooperating or bool(r.get("isNCOStatus")),

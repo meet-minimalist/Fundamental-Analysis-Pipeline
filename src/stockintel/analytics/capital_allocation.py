@@ -186,6 +186,10 @@ def _delta_cr(fd: FinData, item: str, end: date) -> float | None:
     return None if cur is None or prev is None else round((cur - prev) / CRORE, 2)
 
 
+#: With a smaller change of capital the ratio has no meaning.
+MIN_CE_GROWTH = 0.10
+
+
 def incremental_roce(fd: FinData, isin: str, end: date, max_years: int = 3) -> MetricRecord:
     """(EBIT(end) - EBIT(start)) / (CE(end) - CE(start)) with the longest span of 1..3 years that has data."""
     ebit_end, ce_end = fd.fy("ebit", end).value, _ce(fd, end)
@@ -195,9 +199,9 @@ def incremental_roce(fd: FinData, isin: str, end: date, max_years: int = 3) -> M
         if None in (ebit_end, ce_end, ebit_s, ce_s):
             continue
         d_ce = ce_end - ce_s
-        if d_ce <= 0:
+        if d_ce <= 0 or d_ce < MIN_CE_GROWTH * abs(ce_s):
             return metric(isin, "incremental_roce", None, end, "FY", fd.basis, "pct",
-                          "capital employed did not grow", years=n)
+                          "capital employed did not grow" if d_ce <= 0 else "capital employed grew less than 10%", years=n)
         return metric(isin, "incremental_roce", (ebit_end - ebit_s) / d_ce * 100.0, end, "FY", fd.basis, "pct",
                       years=n, delta_ebit_cr=round((ebit_end - ebit_s) / CRORE, 2), delta_ce_cr=round(d_ce / CRORE, 2))
     return metric(isin, "incremental_roce", None, end, "FY", fd.basis, "pct", "needs EBIT and capital employed of 2 years")

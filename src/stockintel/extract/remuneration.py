@@ -101,10 +101,10 @@ class RemunerationExtractor(Extractor):
             amount = parse_amount_inr(it.amount_text, it.unit_text)
             if amount is not None and _number_in(it.amount_text, it.evidence.quote):
                 value["amount_inr"] = amount
-            ratio = parse_number(it.ratio_to_median_text)
+            ratio = parse_ratio(it.ratio_to_median_text)
             if ratio is not None:
                 value["ratio_to_median"] = ratio
-            inc = parse_number(it.increase_text)
+            inc = parse_change(it.increase_text)
             if inc is not None:
                 value["increase_pct"] = inc
             drafts.append(FactDraft("kmp_remuneration", value, it.evidence))
@@ -115,7 +115,7 @@ _UNIT = (
     (re.compile(r"\bcr(ore)?s?\b", re.I), 1e7),
     (re.compile(r"\blakhs?\b|\blacs?\b", re.I), 1e5),
     (re.compile(r"\bmillions?\b|\bmn\b", re.I), 1e6),
-    (re.compile(r"\bthousands?\b|\b'?000s?\b", re.I), 1e3),
+    (re.compile(r"\bthousands?\b|(?<![\d,.])'?000'?s?\b", re.I), 1e3),  # not the end of "1,96,92,000"
 )
 _NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
 
@@ -123,6 +123,24 @@ _NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
 def parse_number(text: str | None) -> float | None:
     mt = _NUM.search(text or "")
     return float(mt.group(0).replace(",", "")) if mt else None
+
+
+def parse_change(text: str | None) -> float | None:
+    """Change in percent. Brackets or a minus sign mean a decrease: "(6.26)" and "-76%" are negative."""
+    n = parse_number(text)
+    if n is None:
+        return None
+    return -n if re.search(r"\(\s*\d[\d,.]*\s*%?\s*\)|(?:^|[^\w%.)])[-\u2212\u2013]\s*\d", text or "") else n
+
+
+def parse_ratio(text: str | None) -> float | None:
+    """Pay as a multiple of the median: "94:1" and "1:94" are both 94."""
+    mt = re.search(r"(\d[\d,]*(?:\.\d+)?)\s*:\s*(\d[\d,]*(?:\.\d+)?)", text or "")
+    if mt:
+        a, b = (float(x.replace(",", "")) for x in mt.groups())
+        if a == 1 and b > 0:
+            return b
+    return parse_number(text)
 
 
 def parse_amount_inr(amount_text: str | None, unit_text: str | None = None) -> float | None:

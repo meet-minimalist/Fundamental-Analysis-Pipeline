@@ -64,6 +64,10 @@ BENEISH_COEF = {"const": -4.84, "dsri": 0.920, "gmi": 0.528, "aqi": 0.404, "sgi"
                 "sgai": -0.172, "tata": 4.679, "lvgi": -0.327}
 
 
+#: Other assets below this share of total assets (in both years) give no asset-quality signal.
+MIN_ASSET_SHARE = 0.05
+
+
 def beneish(cur: YearData, prev: YearData) -> tuple[float | None, dict[str, Any]]:
     need = ["revenue", "cogs", "receivables", "current_assets", "ppe", "total_assets", "depreciation", "sga",
             "current_liabilities", "lt_debt"]
@@ -81,7 +85,8 @@ def beneish(cur: YearData, prev: YearData) -> tuple[float | None, dict[str, Any]
         v = {
             "dsri": (cur["receivables"] / cur["revenue"]) / (prev["receivables"] / prev["revenue"]),
             "gmi": gm_p / gm_c,
-            "aqi": aq_c / aq_p,
+            # a ratio of two very small shares has no meaning: neutral value
+            "aqi": 1.0 if max(aq_c, aq_p) < MIN_ASSET_SHARE or aq_p <= 0 else aq_c / aq_p,
             "sgi": cur["revenue"] / prev["revenue"],
             "depi": dep_p / dep_c,
             "sgai": (cur["sga"] / cur["revenue"]) / (prev["sga"] / prev["revenue"]),
@@ -137,9 +142,10 @@ def year_data(fd: FinData, fy_end: date) -> YearData:
     lt_debt = bs("non_current_borrowings")
     if lt_debt is None and bs("total_debt") is not None:
         lt_debt = bs("total_debt")
-    inv = None
-    if bs("non_current_investments") is not None or bs("current_investments") is not None:
-        inv = (bs("non_current_investments") or 0.0) + (bs("current_investments") or 0.0) + (bs("investments_equity_method") or 0.0)
+    # Current investments are already in current assets: do not count them twice. Long-term deposits and
+    # loans are financial assets too, not deferred costs.
+    inv = sum(bs(k) or 0.0 for k in ("non_current_investments", "investments_equity_method",
+                                     "other_non_current_financial_assets", "non_current_loans"))
     return {
         "revenue": fl("revenue"), "cogs": fl("cogs"), "pat": fl("pat"), "cfo": fl("cash_from_operations"),
         "ebit": fl("ebit"), "depreciation": fl("depreciation_amortisation"),

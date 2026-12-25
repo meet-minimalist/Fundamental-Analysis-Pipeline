@@ -79,13 +79,13 @@ def _company(session: Session, isin: str) -> m.Company | None:
     return session.scalar(select(m.Company).where(m.Company.isin == isin))
 
 
-def _findata(session: Session, company: m.Company) -> FinData | None:
+def _findata(session: Session, company: m.Company, basis: str | None = None) -> FinData | None:
     from stockintel.analytics.fin_service import load_inputs
 
     facts = load_inputs(session, company)["facts"]
     if not facts:
         return None
-    fd = FinData(facts_to_frame(facts), template=company.accounting_template or "corporate",
+    fd = FinData(facts_to_frame(facts), basis=basis, template=company.accounting_template or "corporate",
                  fy_end_month=company.fy_end_month or 3)
     return None if fd.empty else fd
 
@@ -273,7 +273,9 @@ def compute_business(
     run("order_book", lambda: compute_order_book_metrics(
         isin, fd=fd, facts=by_mod.get("order_book", []) + by_mod.get("reg30", []), announcements=anns,
         industry_cols=industry_cols, today=today))
-    run("customers", lambda: compute_customer_metrics(isin, by_mod.get("customers", []), fd, today=today))
+    run("customers", lambda: compute_customer_metrics(
+        isin, by_mod.get("customers", []), fd, today=today,
+        fd_own=_findata(session, company, "standalone") if fd is not None and fd.basis == "consolidated" else fd))
     run("supply_chain", lambda: compute_supply_chain(
         isin, by_mod.get("supply_chain", []), fd, [s for s in stats if s.source == "tradestat"], today=today))
 

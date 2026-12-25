@@ -90,6 +90,17 @@ def _capital_employed(fd: FinData, end: date) -> tuple[float | None, str]:
     return ((close + opening) / 2.0, "average") if opening is not None else (close, "closing")
 
 
+#: Below this share of revenue the material cost is only incidental (service companies).
+MIN_COGS_SHARE = 0.10
+SERVICE = "material cost is below 10% of revenue (service company)"
+#: Below this share of total assets the company is not a lender (for example an asset manager).
+MIN_LOAN_SHARE = 0.10
+
+
+def _material_cogs(cogs: float | None, revenue: float | None) -> float | None:
+    return cogs if cogs is not None and revenue and revenue > 0 and cogs >= MIN_COGS_SHARE * revenue else None
+
+
 def _corporate_ratios(fd: FinData, isin: str) -> list[MetricRecord]:
     out: list[MetricRecord] = []
     b = fd.basis
@@ -98,9 +109,10 @@ def _corporate_ratios(fd: FinData, isin: str) -> list[MetricRecord]:
         return out
     rev, ebitda, pat = fd.ttm("revenue", q), fd.ttm("ebitda", q), fd.ttm("pat", q)
     cogs = fd.ttm("cogs", q)
-    gm = None if rev.value is None or cogs.value is None else (rev.value - cogs.value)
+    cg = _material_cogs(cogs.value, rev.value)
+    gm = None if cg is None else rev.value - cg
     out.append(metric(isin, "gross_margin_ttm", _pct(safe_div(gm, rev.value)), q, "TTM", b, "pct",
-                      None if cogs.value is not None else "no cost of goods data"))
+                      SERVICE if cogs.value is not None else "no cost of goods data"))
     out.append(metric(isin, "ebitda_margin_ttm", _pct(safe_div(ebitda.value, rev.value)), q, "TTM", b, "pct",
                       None if rev.value is not None else "no TTM revenue (needs 4 quarters)"))
     out.append(metric(isin, "ebitda_margin_q", _pct(safe_div(fd.quarter("ebitda", q).value, fd.quarter("revenue", q).value)),
@@ -137,12 +149,14 @@ def _corporate_ratios(fd: FinData, isin: str) -> list[MetricRecord]:
                           None if debt is not None else "no borrowings data"))
         out.append(metric(isin, "net_debt", fd.bs("net_debt", bs_end), bs_end, "I", b, "INR"))
         rev_b, cogs_b = fd.ttm("revenue", bs_end).value, fd.ttm("cogs", bs_end).value
+        no_cogs = SERVICE if cogs_b else "no TTM cogs"
+        cogs_b = _material_cogs(cogs_b, rev_b)
         rd = _days(fd.bs("trade_receivables", bs_end), rev_b)
-        idays = _days(fd.bs("inventories", bs_end), cogs_b if cogs_b and cogs_b > 0 else None)
-        pdays = _days(fd.bs("trade_payables", bs_end), cogs_b if cogs_b and cogs_b > 0 else None)
+        idays = _days(fd.bs("inventories", bs_end), cogs_b)
+        pdays = _days(fd.bs("trade_payables", bs_end), cogs_b)
         out.append(metric(isin, "receivable_days", rd, bs_end, "TTM", b, "days", None if rev_b else "no TTM revenue"))
-        out.append(metric(isin, "inventory_days", idays, bs_end, "TTM", b, "days", None if cogs_b else "no TTM cogs"))
-        out.append(metric(isin, "payable_days", pdays, bs_end, "TTM", b, "days", None if cogs_b else "no TTM cogs"))
+        out.append(metric(isin, "inventory_days", idays, bs_end, "TTM", b, "days", None if cogs_b else no_cogs))
+        out.append(metric(isin, "payable_days", pdays, bs_end, "TTM", b, "days", None if cogs_b else no_cogs))
         ccc = None if None in (rd, idays, pdays) else rd + idays - pdays
         out.append(metric(isin, "cash_conversion_cycle", ccc, bs_end, "TTM", b, "days"))
         cfo, capex, fcf = fd.ttm("cash_from_operations", bs_end), fd.ttm("capex", bs_end), fd.ttm("fcf", bs_end)
@@ -196,9 +210,13 @@ def _financial_ratios(fd: FinData, isin: str) -> list[MetricRecord]:
                       None if rev.value is not None else "no TTM revenue (needs 4 quarters)"))
     nii, opex = fd.ttm("nii", q).value, fd.ttm("opex", q).value
     fee, oi = fd.ttm("fees_commission_income", q).value, fd.ttm("other_income", q).value
-    income = None if nii is None else nii + (fee or 0.0) + (oi or 0.0)
-    out.append(metric(isin, "cost_to_income", _pct(safe_div(opex, income)), q, "TTM", b, "pct",
-                      None if nii is not None else "no TTM net interest income"))
+    fin_cost = fd.ttm("finance_costs", q).value
+    if bank:
+        income = None if nii is None else nii + (fee or 0.0) + (oi or 0.0)
+    else:  # all income after interest: fair-value gains and sales are income too
+        income = None if rev.value is None or fin_cost is None else rev.value + (oi or 0.0) - fin_cost
+    out.append(metric(isin, "cost_to_income", _pct(safe_div(opex, income if income and income > 0 else None)), q, "TTM",
+                      b, "pct", "no TTM income" if income is None else "income after interest is not positive"))
     for item, name in (("gross_npa_pct", "gnpa_pct"), ("net_npa_pct", "nnpa_pct"), ("cet1_ratio", "cet1_ratio"),
                        ("capital_adequacy_ratio", "capital_adequacy_ratio")):
         v = fd.get(item, "Q", q) or fd.get(item, "H", q) or fd.get(item, "FY", q)
@@ -206,16 +224,20 @@ def _financial_ratios(fd: FinData, isin: str) -> list[MetricRecord]:
     if bs_end is not None:
         _returns(fd, isin, bs_end, out, with_roce=False)
         loans, how = fd.avg_bs("loans", bs_end)
+        assets = fd.bs("total_assets", bs_end)
+        no_lender = None
+        if not bank and assets and (loans or 0.0) < MIN_LOAN_SHARE * assets:
+            loans, no_lender = None, "loans are below 10% of assets (not a lender)"
         nii_b = fd.ttm("nii", bs_end).value
         out.append(metric(isin, "nim_proxy", _pct(safe_div(nii_b, loans)), bs_end, "TTM", b, "pct",
-                          None if nii_b is not None else "no TTM net interest income", avg=how))
+                          no_lender or (None if nii_b is not None else "no TTM net interest income"), avg=how))
         cost_item = "provisions_contingencies" if bank else "impairment_financial_instruments"
         cc = fd.ttm(cost_item, bs_end).value
         out.append(metric(isin, "credit_cost", _pct(safe_div(cc, loans)), bs_end, "TTM", b, "pct",
-                          None if cc is not None else f"no TTM {cost_item}", avg=how))
+                          no_lender or (None if cc is not None else f"no TTM {cost_item}"), avg=how))
         if not bank:
             debt, eq = fd.bs("total_debt", bs_end), fd.bs("equity", bs_end)
             out.append(metric(isin, "debt_to_equity", safe_div(debt, eq), bs_end, "I", b, "x"))
         v, why = growth(fd.bs("loans", bs_end), fd.bs("loans", add_months(bs_end, -12)))
-        out.append(metric(isin, "loan_growth_yoy", v, bs_end, "I", b, "pct", why))
+        out.append(metric(isin, "loan_growth_yoy", None if no_lender else v, bs_end, "I", b, "pct", no_lender or why))
     return out

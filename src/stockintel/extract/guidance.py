@@ -192,6 +192,31 @@ _UNITS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("x", re.compile(r"\d\s*x\b|\btimes\b", re.I)),
 )
 _CR_PER_UNIT = {"inr_cr": 1.0, "inr_lakh": 0.01, "inr_bn": 100.0, "inr_mn": 0.1}
+_SCALE = {"thousand": 1e3, "lakh": 1e5, "lac": 1e5, "million": 1e6, "mn": 1e6, "crore": 1e7, "cr": 1e7,
+          "billion": 1e9, "bn": 1e9}
+_SCALE_RX = r"(?:(thousand|lakh|lac|million|mn|crore|cr|billion|bn)s?\b\.?\s*)?"
+_FOREIGN = (("usd", r"us\s?\$|usd|\$|(?:us\s+)?dollars?"), ("eur", r"eur(?:os?)?|\u20ac"), ("gbp", r"gbp|\u00a3|pounds?"))
+_QUANTITY = (("litres", r"lit(?:re|er)s?|ltrs?"), ("km", r"kms?|kilomet(?:re|er)s?"),
+             ("tonnes", r"tonnes?|tons?|mt|metric\s+tons?"),
+             ("units", r"units|sets|buses|pieces|pcs|vehicles|cars|sound\s?boxes|spindles|shirts|customers|branches|screens"),
+             ("sq ft", r"sq\.?\s*(?:ft|feet)|square\s+feet"))
+
+
+def _other_measure(text: str, start: int, end: int) -> tuple[str, float] | None:
+    """(unit, factor) when the number at ``start:end`` is foreign money or a physical quantity, not rupees."""
+    before, after = text[:start], text[end:]
+    mt = re.match(r"\s*\+?\s*" + _SCALE_RX, after, re.I)
+    word = (mt.group(1) or "").lower() if mt else ""
+    factor, rest = _SCALE.get(word, 1.0), after[mt.end():] if mt else after
+    for code, rx in _FOREIGN:
+        if re.search(rf"(?:{rx})\s*$", before, re.I) or re.match(rf"(?:{rx})(?![a-z])", rest, re.I):
+            return (f"{code}_mn", factor / 1e6) if word else (code, 1.0)
+    for name, rx in _QUANTITY:
+        if re.match(rf"(?:{rx})\b", rest, re.I):
+            return name, factor
+    return None
+
+
 _YEARLIKE = re.compile(r"^(19|20)\d{2}$")
 _LOWER_ONLY = re.compile(r"\b(at\s+least|minimum|more\s+than|over|above|upwards\s+of|in\s+excess\s+of|north\s+of)\b", re.I)
 _UPPER_ONLY = re.compile(r"\b(up\s+to|upto|at\s+most|maximum|below|less\s+than|under)\b", re.I)
@@ -222,11 +247,13 @@ def parse_target(text: str) -> tuple[float | None, float | None, str | None]:
         return None, None, None
     unit = next((name for name, rx in _UNITS if rx.search(text)), None)
     low = high = None
+    other = None
     for mt in _RANGE.finditer(text):
         a, b = mt.group(1), mt.group(3)
         if _is_period_number(text, mt.start(1), mt.end(1), a) or _is_period_number(text, mt.start(3), mt.end(3), b):
             continue
         low, high = sorted((_f(a), _f(b)))
+        other = _other_measure(text, mt.start(1), mt.end(3))
         break
     if low is None:
         for mt in _SINGLE.finditer(text):
@@ -234,10 +261,14 @@ def parse_target(text: str) -> tuple[float | None, float | None, str | None]:
             if _is_period_number(text, mt.start(1), mt.end(1), tok):
                 continue
             low = high = _f(tok)
+            other = _other_measure(text, mt.start(1), mt.end(1))
             break
     if low is None:
         return None, None, unit
-    if unit in _CR_PER_UNIT:
+    if other is not None:
+        unit, factor = other
+        low, high = round(low * factor, 6), round(high * factor, 6)
+    elif unit in _CR_PER_UNIT:
         factor = _CR_PER_UNIT[unit]
         low, high, unit = low * factor, (high * factor if high is not None else None), "inr_cr"
     if low == high:
@@ -291,6 +322,9 @@ def parse_due_period(text: str | None, made_on: date | None, fy_end_month: int =
     if not text:
         return None
     t = " " + re.sub(r"\s+", " ", text.lower().replace("’", "'")) + " "
+    # "H2 FY2026-27" is the year that ends in 2027
+    t = re.sub(r"\b(fy\s*'?)(20\d{2}|\d{2})\s*[-/–]\s*(\d{2,4})\b",
+               lambda x: f"fy{x.group(3)}" if _year(x.group(3)) == _year(x.group(2)) + 1 else x.group(0), t)
     ref = made_on
     cur_fy = fiscal_year(made_on, fy_end_month) if made_on else None
 
@@ -410,6 +444,8 @@ def fact_to_guidance(
     due = parse_due_period(v.get("period_text"), made_on, fy_end_month) or parse_due_period(
         f.evidence.quote, made_on, fy_end_month
     )
+    if due is not None and made_on is not None and due < made_on:
+        due = None  # "in line with FY26": a past period is a comparison, not the date of the promise
     speaker = v.get("speaker")
     if not speaker and f.evidence.page and inp.pages and 1 <= f.evidence.page <= len(inp.pages):
         speaker = speaker_before(inp.pages[f.evidence.page - 1], f.evidence.quote)

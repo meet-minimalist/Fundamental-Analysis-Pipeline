@@ -77,12 +77,16 @@ def _fy_revenue_cr(fd: FinData | None, period_end: date | None) -> tuple[float |
     return (v / CRORE if v else None), e
 
 
+#: "55.01 (₹ In Crore)" and "7,567.22 (H in Crores)": the unit is in brackets after the number.
+_UNIT_AFTER = re.compile(r"(\d[\d,.]*)\s*\([^)\d]*?\b(crores?|lakhs?|lacs?|millions?)\)", re.I)
+
+
 def share_pct(value: dict[str, Any], revenue_cr: float | None) -> tuple[float | None, str]:
     """Share of revenue from ``share_text``; else ``amount_text`` / revenue.
 
     "More than 10%" is only the disclosure limit, so an amount is better when there is one."""
     p = parse_pct(value.get("share_text"))
-    amts = parse_amounts(value.get("amount_text"))
+    amts = parse_amounts(_UNIT_AFTER.sub(r"\1 \2", value.get("amount_text") or ""))
     only_limit = bool(_LIMIT.search(value.get("share_text") or ""))
     if p is not None and not (only_limit and amts and revenue_cr):
         return p, "disclosed share"
@@ -109,23 +113,103 @@ def latest_facts(facts: Sequence[Any], keys: Sequence[str]) -> tuple[list[Any], 
     return hits, max(ends) if ends else None
 
 
+_JOINT = re.compile(r"\b(" + "|".join(_WORD_N) + r"|\d{1,2})\s+(?:(?:largest|external|major|single)\s+)*customers?\b", re.I)
+
+
+_SEVERAL = re.compile(r"\bcombined\b|\bcustomers\b.{0,60}\b(?:individually|each|aggregate)|\baggregate\b.{0,60}\bcustomers\b",
+                      re.I | re.S)
+
+
+def joint_customers(value: dict[str, Any], quote: str | None) -> int | None:
+    """How many customers one fact covers: "two largest customers combined" -> 2; None = several, number not told."""
+    name = (value.get("name") or "").strip()
+    if name and not re.search(r"combined", name, re.I):
+        return 1
+    texts = [t for t in (name, value.get("amount_text"), value.get("share_text"), quote) if t]
+    for text in texts:
+        n = parse_n(mt.group(1)) if (mt := _JOINT.search(text)) else None
+        if n:
+            return n
+    return None if any(_SEVERAL.search(t) for t in texts) else 1
+
+
+#: Words that show that a share is not a share of the revenue of the whole company.
+_PART = re.compile(r"\bdivisions?\b|\bsegments?\b|\bbusiness\)|select products|order book|\bCDMO\b|"
+                   r"\bof the \w+ sales\b|foreign exchange", re.I)
+_HOME = re.compile(r"(?:with)?in india|india|domestic", re.I)
+_ABROAD = re.compile(r"outside india|(?:total )?exports?|overseas|international|foreign", re.I)
+_PART_YEAR = re.compile(r"\bQ[1-4]\b|\bH[12]\b|\bquarter|half[- ]year", re.I)
+
+
+def _basis_of(f: Any) -> str | None:
+    v = _get(f, "value") or {}
+    text = f"{v.get('share_text') or ''} {_get(f, 'quote') or ''}"
+    if v.get("basis"):
+        return v["basis"]
+    return "standalone" if re.search(r"stand-?\s?alone", text, re.I) else (
+        "consolidated" if re.search(r"consolidated", text, re.I) else None)
+
+
+def pick_export_share(
+    facts: Sequence[Any], fd: FinData | None, fd_own: FinData | None = None
+) -> tuple[float, date | None, dict[str, Any]] | None:
+    """Best disclosed export share: full years before part years, the newest first, the group before the parent.
+
+    A share of one division is not used. An amount is used only for a full year, and it is divided by the
+    revenue of the same basis."""
+    fy_ends = set(fd.fy_ends("revenue")) if fd is not None and not fd.empty else set()
+    best = None
+    for i, f in enumerate(facts):
+        v, end, domestic = _get(f, "value") or {}, _get(f, "period_end"), False
+        if _get(f, "key") == "geography_revenue":
+            # one country is not all exports: use the row for all foreign sales, or 100 less the row for India
+            region = (v.get("region") or "").strip()
+            domestic = bool(_HOME.fullmatch(region))
+            if not domestic and not _ABROAD.fullmatch(region):
+                continue
+        elif _get(f, "key") != "export_share":
+            continue
+        text = " ".join(str(x) for x in (v.get("share_text"), v.get("amount_text"), _get(f, "quote")) if x)
+        if _PART.search(text):
+            continue
+        basis, full_year = _basis_of(f), end in fy_ends if fy_ends else bool(end and end.month == 3)
+        s = parse_pct(v.get("share_text"))
+        how = "disclosed share"
+        if s is None:
+            if not full_year or _PART_YEAR.search(v.get("amount_text") or ""):
+                continue
+            s, how = share_pct(v, _fy_revenue_cr(fd_own if basis == "standalone" else fd, end)[0])
+        if s is None or not 0 <= s <= 100:
+            continue
+        s = 100 - s if domestic else s
+        rank = (full_year, end or date.min, {"consolidated": 2, None: 1}.get(basis, 0),
+                _get(f, "key") == "export_share", how == "disclosed share", -i)
+        if best is None or rank > best[0]:
+            best = (rank, s, end, {"source": how, "page": _get(f, "page"), "value_basis": basis})
+    return best and best[1:]
+
+
 def customer_concentration(
-    facts: Sequence[Any], fd: FinData | None = None, period_end: date | None = None
+    facts: Sequence[Any], fd: FinData | None = None, period_end: date | None = None, fd_own: FinData | None = None
 ) -> tuple[float | None, dict[str, Any]]:
     """(value pct, meta) - see the module docstring for the formula."""
     rev_cr, fy = _fy_revenue_cr(fd, period_end)
-    majors = [f for f in facts if _get(f, "key") == "major_customer"]
+    own_cr, _ = _fy_revenue_cr(fd_own, period_end)
+    # an asset manager gets its fees from its own funds: the fund is not a customer that can leave
+    majors = [f for f in facts if _get(f, "key") == "major_customer"
+              and not re.search(r"\bmutual fund\b", (_get(f, "value") or {}).get("name") or "", re.I)]
     shares, parts, seen = [], [], {}
     for f in majors:
         v = _get(f, "value") or {}
-        s, how = share_pct(v, rev_cr)
+        s, how = share_pct(v, own_cr if v.get("basis") == "standalone" else rev_cr)
         if s is not None and s >= 9.95:
             # the same customer is in the standalone and in the consolidated notes (two pages)
             who = ((v.get("name") or "").strip().lower(), round(s, 1))
             if seen.setdefault(who, _get(f, "page")) != _get(f, "page"):
                 continue
             shares.append(s)
-            parts.append({"name": v.get("name"), "share_pct": round(s, 2), "how": how, "page": _get(f, "page")})
+            parts.append({"name": v.get("name"), "count": joint_customers(v, _get(f, "quote")),
+                          "share_pct": round(s, 2), "how": how, "page": _get(f, "page")})
     if shares:
         return min(100.0, sum(shares)), {"method": "ind_as_108_sum", "customers": parts, "revenue_fy": fy and fy.isoformat()}
     tops = []
@@ -164,7 +248,7 @@ def export_share_from_segments(fd: FinData | None) -> tuple[float | None, date |
 
 
 def compute_customer_metrics(
-    isin: str, facts: Sequence[Any], fd: FinData | None, *, today: date | None = None
+    isin: str, facts: Sequence[Any], fd: FinData | None, *, today: date | None = None, fd_own: FinData | None = None
 ) -> tuple[list[MetricRecord], dict[str, Any]]:
     basis = fd.basis if fd is not None else "consolidated"
     facts = [f for f in facts if _get(f, "module") in (None, "customers")]
@@ -175,37 +259,24 @@ def compute_customer_metrics(
     out: list[MetricRecord] = []
     conc, conc_end = latest_facts(facts, CONCENTRATION_KEYS)
     conc_end = conc_end or pe
-    value, meta = customer_concentration(conc, fd, conc_end)
+    value, meta = customer_concentration(conc, fd, conc_end, fd_own)
     reason = meta.pop("reason", None)
     out.append(metric(isin, "customer_concentration", value, conc_end, "FY", basis, "pct", reason,
                       formula="Ind AS 108 sum of customers >= 10%; else top-N share; else 0 if none >= 10%", **meta))
-    if meta.get("method") == "ind_as_108_sum":
-        out.append(metric(isin, "major_customer_count", float(len(meta["customers"])), conc_end, "FY", basis, "count"))
+    counts = [c["count"] for c in meta.get("customers", [])]
+    known = bool(counts) and None not in counts
+    out.append(metric(isin, "major_customer_count", float(sum(counts)) if known else None, conc_end, "FY", basis, "count",
+                      None if known else "number of customers not disclosed"))
 
     exp, exp_end, exp_meta = export_share_from_segments(fd)
     if exp is not None:
         out.append(metric(isin, "export_share", exp, exp_end, "FY", basis, "pct", source="xbrl segments", **exp_meta))
     else:
-        exports, exp_end = latest_facts(facts, ("export_share",))
-        if not exports:
-            exports, exp_end = latest_facts(facts, ("geography_revenue",))
-        exp_end = exp_end or pe
-        rev_cr, _fy = _fy_revenue_cr(fd, exp_end)
-        cand = None
-        for f in exports:
-            v = _get(f, "value") or {}
-            if _get(f, "key") == "export_share" or _get(f, "key") == "geography_revenue" and FOREIGN.search(v.get("region", "")):
-                s, how = share_pct(v, rev_cr)
-            else:
-                continue
-            if s is not None and cand is None:
-                cand = (s, how, _get(f, "page"))
-        out.append(metric(isin, "export_share", cand[0] if cand else None, exp_end, "FY", basis, "pct",
-                          None if cand else "not disclosed", source=cand[1] if cand else None,
-                          page=cand[2] if cand else None))
-    gov = next((parse_pct((_get(f, "value") or {}).get("share_text")) for f in latest
-                if _get(f, "key") == "government_share" and parse_pct((_get(f, "value") or {}).get("share_text"))
-                is not None), None)
+        cand = pick_export_share(facts, fd, fd_own)
+        out.append(metric(isin, "export_share", cand[0] if cand else None, (cand and cand[1]) or pe, "FY", basis, "pct",
+                          None if cand else "not disclosed", **(cand[2] if cand else {})))
+    govs, _ = latest_facts([f for f in latest if not _PART.search(str(_get(f, "value") or {}))], ("government_share",))
+    gov = next((p for f in govs if (p := parse_pct((_get(f, "value") or {}).get("share_text"))) is not None), None)
     if gov is not None:
         out.append(metric(isin, "government_revenue_share", gov, pe, "FY", basis, "pct", source="disclosed share"))
 

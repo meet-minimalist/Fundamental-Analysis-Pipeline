@@ -158,6 +158,7 @@ class FinData:
         self.template = template
         self.fy_end_month = fy_end_month
         self.basis = basis or choose_basis(df) or "standalone"
+        parent_dividends = self._parent_dividends(df)
         df = df[df["basis"] == self.basis] if not df.empty else df
         self._v: dict[tuple[str, str, date], float] = {}
         self.segments: dict[tuple[str, str, date], dict[str, float]] = defaultdict(dict)
@@ -175,7 +176,19 @@ class FinData:
                 value = abs(value)  # the taxonomy wants a positive outflow, but some filers write a minus sign
             self._v[(r.line_item, r.period_type, pe)] = value
             self._stmt[r.line_item] = r.statement
+        for key, paid in parent_dividends.items():
+            if key in self._v and abs(self._v[key]) < paid:
+                self._v[key] = paid
         self._derive()
+
+    def _parent_dividends(self, df: pd.DataFrame) -> dict[tuple[str, str, date], float]:
+        """Dividends of the parent company. The group pays at least this amount, but some filers put only the
+        dividends of subsidiaries in the consolidated cash flow."""
+        if df.empty or self.basis != "consolidated":
+            return {}
+        own = df[(df["basis"] == "standalone") & (df["line_item"] == "dividends_paid") & df["value"].notna()]
+        return {("dividends_paid", r.period_type, r.period_end if isinstance(r.period_end, date)
+                 else pd.Timestamp(r.period_end).date()): abs(float(r.value)) for r in own.itertuples(index=False)}
 
     # ------------------------------------------------------------------ raw access
     def get(self, item: str, ptype: str, end: date) -> float | None:
@@ -254,6 +267,12 @@ class FinData:
                 if g("purchase_of_ppe") is not None:
                     capex = self._sum(ptype, end, ["purchase_of_ppe"], ["purchase_of_intangibles",
                                       "purchase_of_intangibles_under_development"])
+                    if not capex:
+                        # a zero from a company with depreciation is a missing value; some filers write the net
+                        # purchase as a negative sale
+                        sale = g("proceeds_from_sale_of_ppe")
+                        dep = g("depreciation_amortisation") or g("depreciation_cf")
+                        capex = -sale if sale is not None and sale < 0 else (None if dep else capex)
                     put("capex", capex)
                     if g("cash_from_operations") is not None and capex is not None:
                         put("fcf", g("cash_from_operations") - capex)
